@@ -344,12 +344,25 @@ export default function ActivitySearchModal({
                     )}
 
                     {error && (
-                        <div className="flex flex-col items-center justify-center h-full text-center space-y-3">
-                            <div className="text-5xl">⚠️</div>
-                            <p className="text-red-500 font-medium">{error}</p>
+                        <div className="flex flex-col items-center justify-center h-full text-center max-w-md mx-auto p-6 space-y-4">
+                            <div className="p-3 bg-red-50 text-red-500 rounded-full animate-pulse">
+                                <MapPin className="h-8 w-8" />
+                            </div>
+                            <h3 className="text-lg font-bold text-gray-900">Google Places API Error</h3>
+                            <p className="text-sm text-gray-600 leading-relaxed bg-red-50/50 p-4 rounded-xl border border-red-100">{error}</p>
+                            {error.toLowerCase().includes('billing') && (
+                                <a 
+                                    href="https://console.cloud.google.com/project/_/billing/enable" 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-all shadow-md hover:scale-[1.02]"
+                                >
+                                    Enable Billing <ExternalLink className="h-3 w-3" />
+                                </a>
+                            )}
                             <button
                                 onClick={() => handleSearch(selectedLocation)}
-                                className="text-sm text-indigo-600 hover:text-indigo-700 hover:underline"
+                                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-4 py-2 rounded-full border border-indigo-100 hover:shadow-sm transition-all"
                             >
                                 Try again
                             </button>

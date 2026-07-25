@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/utils/supabase/client'
-import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigation, Check } from 'lucide-react'
+import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigation, Check, ExternalLink } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO } from 'date-fns'
 import { addActivityToLegSchedule, updateActivityInLegSchedule, createNewActivityCategory } from '@/app/trips/actions'
 import { toast } from 'sonner'
@@ -77,6 +77,7 @@ export default function AddActivityModal({
     const [selectedCategory, setSelectedCategory] = useState<Activity | null>(null)
     const [places, setPlaces] = useState<Place[]>([])
     const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
     const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -87,6 +88,7 @@ export default function AddActivityModal({
 
     const handleSearch = useCallback(async (category: string) => {
         setLoading(true)
+        setError(null)
         setSubView('search')
         try {
             const response = await fetch('/api/places', {
@@ -98,9 +100,13 @@ export default function AddActivityModal({
                 }),
             })
             const data = await response.json()
+            if (!response.ok) {
+                throw new Error(data.error || 'Failed to search for places')
+            }
             setPlaces(data.places || [])
-        } catch (err) {
-            toast.error('Failed to search for places')
+        } catch (err: any) {
+            console.error('Search error in AddActivityModal:', err)
+            setError(err.message || 'Failed to search for places')
         } finally {
             setLoading(false)
         }
@@ -162,6 +168,7 @@ export default function AddActivityModal({
                 setCustomVenmoLink('')
                 setSelectedCategory(null)
                 setPlaces([])
+                setError(null)
                 setSelectedPlace(null)
                 setNewCategoryName('')
                 setNewCategoryRequiresGps(true)
@@ -519,6 +526,30 @@ export default function AddActivityModal({
                                         <div className="flex flex-col items-center justify-center py-12 text-gray-400">
                                             <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-2" />
                                             <p className="text-sm">Finding best spots...</p>
+                                        </div>
+                                    ) : error ? (
+                                        <div className="flex flex-col items-center justify-center py-8 text-center max-w-sm mx-auto space-y-4">
+                                            <div className="p-3 bg-red-50 text-red-500 rounded-full animate-pulse">
+                                                <MapPin className="h-6 w-6" />
+                                            </div>
+                                            <h4 className="text-sm font-bold text-gray-900">Google Places API Error</h4>
+                                            <p className="text-xs text-gray-600 leading-relaxed bg-red-50/50 p-3 rounded-lg border border-red-100">{error}</p>
+                                            {error.toLowerCase().includes('billing') && (
+                                                <a 
+                                                    href="https://console.cloud.google.com/project/_/billing/enable" 
+                                                    target="_blank" 
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-all shadow-sm"
+                                                >
+                                                    Enable Billing <ExternalLink className="h-3.5 w-3.5" />
+                                                </a>
+                                            )}
+                                            <button
+                                                onClick={() => handleSearch(selectedCategory?.name || '')}
+                                                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-4 py-2 rounded-full border border-indigo-100 hover:shadow-sm transition-all"
+                                            >
+                                                Try again
+                                            </button>
                                         </div>
                                     ) : (
                                         <div className="space-y-3">
