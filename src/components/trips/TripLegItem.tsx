@@ -13,6 +13,7 @@ const LodgingSearchModal = dynamic(() => import('@/components/trips/LodgingSearc
 const AddActivityModal = dynamic(() => import('@/components/activities/AddActivityModal'), { ssr: false })
 const ActivityDetailsModal = dynamic(() => import('@/components/activities/ActivityDetailsModal'), { ssr: false })
 const ConfirmationModal = dynamic(() => import('@/components/ui/ConfirmationModal'), { ssr: false })
+const TripCalendar = dynamic(() => import('@/components/trips/TripCalendar'), { ssr: false })
 
 interface ScheduledActivity {
     time: string
@@ -90,6 +91,7 @@ export default function TripLegItem({
     const router = useRouter()
     const [loadingActivity, setLoadingActivity] = useState<{ dayIdx: number, actIdx: number } | null>(null)
     const [activeTab, setActiveTab] = useState<'schedule' | 'lodging'>('schedule')
+    const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list')
     const [searchModalOpen, setSearchModalOpen] = useState(false)
     const [activitySearchOpen, setActivitySearchOpen] = useState(false)
     const [modalInitialDate, setModalInitialDate] = useState<string | null>(null)
@@ -306,8 +308,57 @@ export default function TripLegItem({
                     {/* Tab Content */}
                     <div className="min-h-[200px]">
                         {activeTab === 'schedule' && (
-                            <div className="space-y-8 animate-in fade-in duration-300 slide-in-from-bottom-2">
-                                {fullSchedule.length > 0 ? (
+                            <div className="space-y-8 animate-in fade-in duration-300 slide-in-from-top-2">
+                                {/* Schedule View Toggle */}
+                                <div className="flex justify-end">
+                                    <div className="inline-flex p-0.5 bg-gray-100 rounded-lg border border-gray-200/50 shadow-sm">
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewMode('list')}
+                                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${
+                                                viewMode === 'list'
+                                                    ? 'bg-white text-indigo-600 shadow-sm'
+                                                    : 'text-gray-500 hover:text-gray-800'
+                                            }`}
+                                        >
+                                            <List className="h-3.5 w-3.5" />
+                                            List View
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewMode('calendar')}
+                                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${
+                                                viewMode === 'calendar'
+                                                    ? 'bg-white text-indigo-600 shadow-sm'
+                                                    : 'text-gray-500 hover:text-gray-800'
+                                            }`}
+                                        >
+                                            <Calendar className="h-3.5 w-3.5" />
+                                            Calendar View
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {viewMode === 'calendar' ? (
+                                    <TripCalendar
+                                        leg={leg}
+                                        participants={participants}
+                                        userId={userId}
+                                        isAdminOrOwner={isAdminOrOwner}
+                                        isUserGoing={isUserGoing}
+                                        onActivityClick={(dayDate, index, activity) => {
+                                            setViewingActivity({
+                                                dayDate,
+                                                index,
+                                                data: activity
+                                            })
+                                        }}
+                                        onAddActivityClick={(dayDate) => {
+                                            handleOpenAddActivity(dayDate)
+                                        }}
+                                    />
+                                ) : (
+                                    fullSchedule.length > 0 ? (
                                     fullSchedule.map((day, dIdx) => {
                                         const isToday = day.date.split('T')[0] === format(new Date(), 'yyyy-MM-dd')
                                         return (
@@ -647,7 +698,8 @@ export default function TripLegItem({
                                             </button>
                                         )}
                                     </div>
-                                )}
+                                )
+                            )}
                             </div>
                         )}
 
