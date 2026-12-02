@@ -271,6 +271,13 @@ export default async function TripDetailsPage({ params }: PageProps) {
     const flightEstimate = null
     const flightCost = null
 
+    // Read dynamically at runtime so updating .env.local + restarting PM2 works without rebuilding
+    const runtimeEnv = process.env
+    const googleMapsApiKey =
+        runtimeEnv['NEXT_PUBLIC_GOOGLE_MAPS_API_KEY'] ||
+        runtimeEnv['GOOGLE_MAPS_API_KEY'] ||
+        ''
+
     // Slim trip prop for TripRSVPButton (avoids duplicating large locations JSONB in RSC flight payload)
     const rsvpTrip = {
         id: trip.id,
@@ -405,7 +412,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                         userId={user?.id}
                         participants={participants}
                         isUserGoing={isUserGoing}
-                        googleMapsApiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || ''}
+                        googleMapsApiKey={googleMapsApiKey}
                     />
                 </section>
 

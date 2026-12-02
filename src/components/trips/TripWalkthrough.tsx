@@ -104,12 +104,12 @@ export default function TripWalkthrough() {
             }
             setHighlightRect((prev) =>
                 prev &&
-                prev.top === next.top &&
-                prev.left === next.left &&
-                prev.right === next.right &&
-                prev.bottom === next.bottom &&
-                prev.width === next.width &&
-                prev.height === next.height
+                    prev.top === next.top &&
+                    prev.left === next.left &&
+                    prev.right === next.right &&
+                    prev.bottom === next.bottom &&
+                    prev.width === next.width &&
+                    prev.height === next.height
                     ? prev
                     : next
             )
@@ -208,7 +208,7 @@ export default function TripWalkthrough() {
     return (
         <div className="fixed inset-0 z-[100] pointer-events-none overflow-hidden">
             {/* Dark Overlay with Hole */}
-            <div 
+            <div
                 className="absolute inset-0 bg-black/60 transition-opacity duration-300"
                 style={{
                     clipPath: `polygon(
@@ -275,9 +275,8 @@ export default function TripWalkthrough() {
                         {steps.map((_, i) => (
                             <div
                                 key={i}
-                                className={`h-1.5 rounded-full transition-all duration-300 ${
-                                    i === currentStep ? 'w-6 bg-indigo-600' : 'w-1.5 bg-gray-200'
-                                }`}
+                                className={`h-1.5 rounded-full transition-all duration-300 ${i === currentStep ? 'w-6 bg-indigo-600' : 'w-1.5 bg-gray-200'
+                                    }`}
                             />
                         ))}
                     </div>

@@ -142,7 +142,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+    const runtimeEnv = process.env
+    const apiKey = runtimeEnv['GOOGLE_MAPS_API_KEY'] || runtimeEnv['NEXT_PUBLIC_GOOGLE_MAPS_API_KEY']
     if (!apiKey) {
         return NextResponse.json(
             { error: 'Server configuration error: Missing Google Maps API Key' },
