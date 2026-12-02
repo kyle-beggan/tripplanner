@@ -1,28 +1,17 @@
-import { createClient } from '@/utils/supabase/server'
+import { getUserProfile } from '@/utils/get-user-profile'
 import { getFeedbackList } from './actions'
 import FeedbackList from './FeedbackList'
 import CreateFeedbackButton from './CreateFeedbackButton'
 
 export default async function FeedbackPage() {
-    const supabase = await createClient()
-    const feedback = await getFeedbackList()
-
-    const { data: { user } } = await supabase.auth.getUser()
-
-    let isAdmin = false
-    if (user) {
-        const { data: profile } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .single()
-
-        isAdmin = profile?.role === 'admin'
-    }
+    const [feedback, { user, profile }] = await Promise.all([
+        getFeedbackList(),
+        getUserProfile()
+    ])
 
     const currentUser = user ? {
         id: user.id,
-        isAdmin
+        isAdmin: profile?.role === 'admin'
     } : null
 
     return (

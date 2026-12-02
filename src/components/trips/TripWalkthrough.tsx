@@ -1,9 +1,17 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronRight, X, Sparkles } from 'lucide-react'
 import { completeWalkthrough } from '@/app/trips/actions'
+
+interface HighlightRect {
+    top: number
+    left: number
+    right: number
+    bottom: number
+    width: number
+    height: number
+}
 
 interface Step {
     target: string
@@ -67,12 +75,13 @@ const steps: Step[] = [
 export default function TripWalkthrough() {
     const [currentStep, setCurrentStep] = useState(0)
     const [isVisible, setIsVisible] = useState(true)
-    const [highlightRect, setHighlightRect] = useState<DOMRect | null>(null)
+    const [highlightRect, setHighlightRect] = useState<HighlightRect | null>(null)
     const rafRef = useRef<number | null>(null)
+    const completeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     useEffect(() => {
         const targetSelector = steps[currentStep].target
-        
+
         // Dispatch events for step-specific UI changes
         if (targetSelector === '#walkthrough-lodging-tab') {
             window.dispatchEvent(new CustomEvent('walkthrough-show-lodging'))
@@ -81,37 +90,83 @@ export default function TripWalkthrough() {
             window.dispatchEvent(new CustomEvent('walkthrough-show-schedule'))
         }
 
-        const update = () => {
+        const measure = () => {
             const el = document.querySelector(targetSelector)
-            if (el) {
-                const rect = el.getBoundingClientRect()
-                setHighlightRect(rect)
+            if (!el) return
+            const r = el.getBoundingClientRect()
+            const next: HighlightRect = {
+                top: Math.round(r.top),
+                left: Math.round(r.left),
+                right: Math.round(r.right),
+                bottom: Math.round(r.bottom),
+                width: Math.round(r.width),
+                height: Math.round(r.height),
             }
-            rafRef.current = requestAnimationFrame(update)
+            setHighlightRect((prev) =>
+                prev &&
+                prev.top === next.top &&
+                prev.left === next.left &&
+                prev.right === next.right &&
+                prev.bottom === next.bottom &&
+                prev.width === next.width &&
+                prev.height === next.height
+                    ? prev
+                    : next
+            )
+        }
+
+        const scheduleMeasure = () => {
+            if (rafRef.current !== null) return
+            rafRef.current = requestAnimationFrame(() => {
+                rafRef.current = null
+                measure()
+            })
         }
 
         // Trigger scroll once when step changes
+        const main = document.querySelector('main')
         const el = document.querySelector(targetSelector)
         if (el) {
             const isItinerary = targetSelector === '#itinerary'
-            if (isItinerary) {
-                // Scroll to its position but with a 100px buffer at the top
-                const main = document.querySelector('main')
-                if (main) {
-                    const y = el.getBoundingClientRect().top + main.scrollTop - 100
-                    main.scrollTo({ top: y, behavior: 'smooth' })
-                }
+            if (isItinerary && main) {
+                const y = el.getBoundingClientRect().top + main.scrollTop - 100
+                main.scrollTo({ top: y, behavior: 'smooth' })
             } else {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' })
             }
         }
 
-        rafRef.current = requestAnimationFrame(update)
+        measure()
+        // Re-measure once after smooth scroll settles
+        const settleTimer = setTimeout(measure, 400)
+
+        const resizeObserver = typeof ResizeObserver !== 'undefined' && el
+            ? new ResizeObserver(scheduleMeasure)
+            : null
+        if (resizeObserver && el) resizeObserver.observe(el)
+
+        main?.addEventListener('scroll', scheduleMeasure, { passive: true })
+        window.addEventListener('scroll', scheduleMeasure, { passive: true })
+        window.addEventListener('resize', scheduleMeasure, { passive: true })
 
         return () => {
-            if (rafRef.current) cancelAnimationFrame(rafRef.current)
+            clearTimeout(settleTimer)
+            if (rafRef.current !== null) {
+                cancelAnimationFrame(rafRef.current)
+                rafRef.current = null
+            }
+            resizeObserver?.disconnect()
+            main?.removeEventListener('scroll', scheduleMeasure)
+            window.removeEventListener('scroll', scheduleMeasure)
+            window.removeEventListener('resize', scheduleMeasure)
         }
     }, [currentStep])
+
+    useEffect(() => {
+        return () => {
+            if (completeTimerRef.current) clearTimeout(completeTimerRef.current)
+        }
+    }, [])
 
     const nextStep = () => {
         if (currentStep < steps.length - 1) {
@@ -122,18 +177,20 @@ export default function TripWalkthrough() {
     }
 
     const handleComplete = async () => {
-        // Stop the update loop to prevent fighting with the scroll
-        if (rafRef.current) cancelAnimationFrame(rafRef.current)
-        
+        if (rafRef.current !== null) {
+            cancelAnimationFrame(rafRef.current)
+            rafRef.current = null
+        }
+
         const main = document.querySelector('main')
         if (main) {
             main.scrollTo({ top: 0, behavior: 'smooth' })
         } else {
             window.scrollTo({ top: 0, behavior: 'smooth' })
         }
-        
+
         // Give the smooth scroll enough time to finish before unmounting and revalidating
-        setTimeout(async () => {
+        completeTimerRef.current = setTimeout(async () => {
             setIsVisible(false)
             await completeWalkthrough()
         }, 800)
@@ -170,76 +227,69 @@ export default function TripWalkthrough() {
             />
 
             {/* Content Card */}
-            <AnimatePresence mode="wait">
-                <motion.div
-                    key={currentStep}
-                    initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.9, y: 10 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                    className="absolute pointer-events-auto bg-white rounded-2xl shadow-2xl p-6 w-80 border border-indigo-100 ring-1 ring-black/5"
-                    style={{
-                        left: Math.min(window.innerWidth - 340, Math.max(20, left + (highlightRect.width / 2) - 160 + PADDING)),
-                        top: (() => {
-                            const cardHeight = 320
-                            const space = 20
-                            
-                            // 1. Try below the highlight
-                            if (bottom + space + cardHeight < window.innerHeight) {
-                                return bottom + space
-                            }
-                            
-                            // 2. Try above the highlight
-                            if (top - space - cardHeight > 0) {
-                                return top - space - cardHeight
-                            }
-                            
-                            // 3. Fallback: Position in the middle of the viewport or near the top if it's a huge section
-                            // but try to avoid the top edge
-                            return Math.max(100, Math.min(window.innerHeight - cardHeight - 100, 200))
-                        })()
-                    }}
-                >
-                    <div className="flex items-start justify-between mb-4">
-                        <div className="bg-indigo-50 p-2 rounded-xl">
-                            <Sparkles className="w-5 h-5 text-indigo-600" />
-                        </div>
-                        <button 
-                            onClick={handleComplete}
-                            className="text-gray-400 hover:text-gray-600 transition-colors p-1"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
-                    </div>
+            <div
+                key={currentStep}
+                className="absolute pointer-events-auto bg-white rounded-2xl shadow-2xl p-6 w-80 border border-indigo-100 ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-200 transition-[top,left]"
+                style={{
+                    left: Math.min(window.innerWidth - 340, Math.max(20, left + (highlightRect.width / 2) - 160 + PADDING)),
+                    top: (() => {
+                        const cardHeight = 320
+                        const space = 20
 
-                    <h3 className="text-lg font-bold text-gray-900 mb-2">
-                        {steps[currentStep].title}
-                    </h3>
-                    <p className="text-sm text-gray-600 leading-relaxed mb-6">
-                        {steps[currentStep].content}
-                    </p>
+                        // 1. Try below the highlight
+                        if (bottom + space + cardHeight < window.innerHeight) {
+                            return bottom + space
+                        }
 
-                    <div className="flex items-center justify-between">
-                        <div className="flex gap-1.5">
-                            {steps.map((_, i) => (
-                                <div 
-                                    key={i}
-                                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                                        i === currentStep ? 'w-6 bg-indigo-600' : 'w-1.5 bg-gray-200'
-                                    }`}
-                                />
-                            ))}
-                        </div>
-                        <button
-                            onClick={nextStep}
-                            className="inline-flex items-center gap-1.5 bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all active:scale-[0.98] shadow-md shadow-indigo-200"
-                        >
-                            {currentStep === steps.length - 1 ? "Let's Go!" : "Next"}
-                            <ChevronRight className="w-4 h-4" />
-                        </button>
+                        // 2. Try above the highlight
+                        if (top - space - cardHeight > 0) {
+                            return top - space - cardHeight
+                        }
+
+                        // 3. Fallback: Position in the middle of the viewport or near the top if it's a huge section
+                        return Math.max(100, Math.min(window.innerHeight - cardHeight - 100, 200))
+                    })()
+                }}
+            >
+                <div className="flex items-start justify-between mb-4">
+                    <div className="bg-indigo-50 p-2 rounded-xl">
+                        <Sparkles className="w-5 h-5 text-indigo-600" />
                     </div>
-                </motion.div>
-            </AnimatePresence>
+                    <button
+                        onClick={handleComplete}
+                        className="text-gray-400 hover:text-gray-600 transition-colors p-1"
+                    >
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                <h3 className="text-lg font-bold text-gray-900 mb-2">
+                    {steps[currentStep].title}
+                </h3>
+                <p className="text-sm text-gray-600 leading-relaxed mb-6">
+                    {steps[currentStep].content}
+                </p>
+
+                <div className="flex items-center justify-between">
+                    <div className="flex gap-1.5">
+                        {steps.map((_, i) => (
+                            <div
+                                key={i}
+                                className={`h-1.5 rounded-full transition-all duration-300 ${
+                                    i === currentStep ? 'w-6 bg-indigo-600' : 'w-1.5 bg-gray-200'
+                                }`}
+                            />
+                        ))}
+                    </div>
+                    <button
+                        onClick={nextStep}
+                        className="inline-flex items-center gap-1.5 bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all active:scale-[0.98] shadow-md shadow-indigo-200"
+                    >
+                        {currentStep === steps.length - 1 ? "Let's Go!" : "Next"}
+                        <ChevronRight className="w-4 h-4" />
+                    </button>
+                </div>
+            </div>
         </div>
     )
 }

@@ -5,7 +5,6 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/re
 import { X, Loader2 } from 'lucide-react'
 import { createFeedback, FeedbackType } from './actions'
 import { toast } from 'sonner'
-import { useRouter } from 'next/navigation'
 
 interface CreateFeedbackModalProps {
     isOpen: boolean
@@ -17,7 +16,6 @@ export default function CreateFeedbackModal({ isOpen, onClose }: CreateFeedbackM
     const [description, setDescription] = useState('')
     const [type, setType] = useState<FeedbackType>('general')
     const [isSubmitting, setIsSubmitting] = useState(false)
-    const router = useRouter()
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -34,7 +32,6 @@ export default function CreateFeedbackModal({ isOpen, onClose }: CreateFeedbackM
             setDescription('')
             setType('general')
             onClose()
-            router.refresh()
         }
         setIsSubmitting(false)
     }

@@ -1,12 +1,48 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Feedback, deleteFeedback } from './actions'
 import Link from 'next/link'
 import { MessageSquare, Bug, Lightbulb, CheckCircle, Clock, Circle, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
 import { toast } from 'sonner'
+
+const STATUS_LABELS: Record<string, string> = {
+    open: 'Open',
+    in_progress: 'In Progress',
+    closed: 'Closed',
+}
+
+const TYPE_LABELS: Record<string, string> = {
+    bug: 'Bug',
+    feature_request: 'Feature Request',
+    general: 'General',
+}
+
+function getStatusIcon(status: string) {
+    switch (status) {
+        case 'closed': return <CheckCircle className="h-4 w-4 text-green-500" />
+        case 'in_progress': return <Clock className="h-4 w-4 text-yellow-500" />
+        default: return <Circle className="h-4 w-4 text-gray-400" />
+    }
+}
+
+function getTypeIcon(type: string) {
+    switch (type) {
+        case 'bug': return <Bug className="h-4 w-4 text-red-500" />
+        case 'feature_request': return <Lightbulb className="h-4 w-4 text-amber-500" />
+        default: return <MessageSquare className="h-4 w-4 text-blue-500" />
+    }
+}
+
+function getStatusText(status: string) {
+    return STATUS_LABELS[status] || status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+}
+
+function getTypeText(type: string) {
+    return TYPE_LABELS[type] || type.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+}
 
 interface FeedbackListProps {
     initialFeedback: Feedback[]
@@ -25,35 +61,15 @@ export default function FeedbackList({ initialFeedback, currentUser }: FeedbackL
     })
     const [isDeleting, setIsDeleting] = useState(false)
 
-    const filteredFeedback = initialFeedback.filter(item => {
-        if (statusFilter !== 'all' && item.status !== statusFilter) return false
-        if (typeFilter !== 'all' && item.type !== typeFilter) return false
-        return true
-    })
-
-    const getStatusIcon = (status: string) => {
-        switch (status) {
-            case 'closed': return <CheckCircle className="h-4 w-4 text-green-500" />
-            case 'in_progress': return <Clock className="h-4 w-4 text-yellow-500" />
-            default: return <Circle className="h-4 w-4 text-gray-400" />
-        }
-    }
-
-    const getTypeIcon = (type: string) => {
-        switch (type) {
-            case 'bug': return <Bug className="h-4 w-4 text-red-500" />
-            case 'feature_request': return <Lightbulb className="h-4 w-4 text-amber-500" />
-            default: return <MessageSquare className="h-4 w-4 text-blue-500" />
-        }
-    }
-
-    const getStatusText = (status: string) => {
-        return status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
-    }
-
-    const getTypeText = (type: string) => {
-        return type.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
-    }
+    const filteredFeedback = useMemo(
+        () =>
+            initialFeedback.filter(item => {
+                if (statusFilter !== 'all' && item.status !== statusFilter) return false
+                if (typeFilter !== 'all' && item.type !== typeFilter) return false
+                return true
+            }),
+        [initialFeedback, statusFilter, typeFilter]
+    )
 
     const handleDeleteClick = (e: React.MouseEvent, feedbackId: string) => {
         e.preventDefault()
@@ -82,16 +98,18 @@ export default function FeedbackList({ initialFeedback, currentUser }: FeedbackL
 
     return (
         <div>
-            <ConfirmationModal
-                isOpen={deleteConfirmation.isOpen}
-                onClose={() => setDeleteConfirmation({ isOpen: false, feedbackId: null })}
-                onConfirm={handleConfirmDelete}
-                title="Delete Feedback"
-                message="Are you sure you want to delete this feedback? This action cannot be undone."
-                confirmLabel="Delete"
-                isDestructive={true}
-                isLoading={isDeleting}
-            />
+            {deleteConfirmation.isOpen && (
+                <ConfirmationModal
+                    isOpen={deleteConfirmation.isOpen}
+                    onClose={() => setDeleteConfirmation({ isOpen: false, feedbackId: null })}
+                    onConfirm={handleConfirmDelete}
+                    title="Delete Feedback"
+                    message="Are you sure you want to delete this feedback? This action cannot be undone."
+                    confirmLabel="Delete"
+                    isDestructive={true}
+                    isLoading={isDeleting}
+                />
+            )}
             {/* Filters */}
             <div className="flex flex-wrap gap-4 mb-6">
                 <select
@@ -178,6 +196,10 @@ export default function FeedbackList({ initialFeedback, currentUser }: FeedbackL
                                         <img
                                             src={item.user.avatar_url}
                                             alt=""
+                                            width={24}
+                                            height={24}
+                                            loading="lazy"
+                                            decoding="async"
                                             className="h-6 w-6 rounded-full bg-gray-100"
                                         />
                                     </>

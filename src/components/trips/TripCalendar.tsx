@@ -11,7 +11,6 @@ import {
     addMonths, 
     subMonths, 
     isSameMonth, 
-    isSameDay, 
     parseISO,
     isWithinInterval
 } from 'date-fns'
@@ -115,6 +114,15 @@ export default function TripCalendar({
         return events
     }, [participants])
 
+    // Index schedule by YYYY-MM-DD for O(1) lookup per calendar cell
+    const scheduleByDate = useMemo(() => {
+        const map = new Map<string, DailySchedule>()
+        for (const s of leg.schedule || []) {
+            map.set(s.date.split('T')[0], s)
+        }
+        return map
+    }, [leg.schedule])
+
     // Generate month calendar grid
     const calendarGrid = useMemo(() => {
         const startOfCurMonth = startOfMonth(currentMonth)
@@ -125,6 +133,7 @@ export default function TripCalendar({
         return eachDayOfInterval({ start: startOfGrid, end: endOfGrid })
     }, [currentMonth])
 
+    const todayStr = format(new Date(), 'yyyy-MM-dd')
     const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
     return (
@@ -166,11 +175,11 @@ export default function TripCalendar({
                 {calendarGrid.map((day, dayIdx) => {
                     const dateStr = format(day, 'yyyy-MM-dd')
                     const isCurMonth = isSameMonth(day, currentMonth)
-                    const isToday = isSameDay(day, new Date())
+                    const isToday = dateStr === todayStr
                     const isTripDay = tripInterval && isWithinInterval(day, tripInterval)
 
-                    // Find activities for this day
-                    const daySchedule = leg.schedule?.find(s => s.date.split('T')[0] === dateStr)
+                    // Find activities for this day (O(1))
+                    const daySchedule = scheduleByDate.get(dateStr)
                     const dayActivities = daySchedule?.activities || []
 
                     // Find participant arrivals / departures
@@ -229,6 +238,10 @@ export default function TripCalendar({
                                                         <img 
                                                             src={arrival.avatar} 
                                                             alt={arrival.name} 
+                                                            width={14}
+                                                            height={14}
+                                                            loading="lazy"
+                                                            decoding="async"
                                                             className="w-3.5 h-3.5 rounded-full object-cover flex-shrink-0 ring-1 ring-white" 
                                                         />
                                                     </>
@@ -255,6 +268,10 @@ export default function TripCalendar({
                                                         <img 
                                                             src={departure.avatar} 
                                                             alt={departure.name} 
+                                                            width={14}
+                                                            height={14}
+                                                            loading="lazy"
+                                                            decoding="async"
                                                             className="w-3.5 h-3.5 rounded-full object-cover flex-shrink-0 ring-1 ring-white" 
                                                         />
                                                     </>

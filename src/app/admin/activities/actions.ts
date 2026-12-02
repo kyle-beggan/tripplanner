@@ -16,7 +16,7 @@ export async function getActivities() {
 
     const { data: activities, error } = await supabase
         .from('activities')
-        .select('*')
+        .select('id, name, category, requires_gps, created_at')
         .order('name', { ascending: true })
 
     if (error) {
@@ -45,16 +45,18 @@ export async function createActivity(name: string, category: string = 'General',
         return { error: 'Unauthorized: Admin access required' }
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
         .from('activities')
         .insert({ name, category, requires_gps: requiresGps })
+        .select('id, name, category, requires_gps, created_at')
+        .single()
 
     if (error) {
         return { error: error.message }
     }
 
     revalidatePath('/admin/activities')
-    return { success: true }
+    return { success: true, activity: data as Activity }
 }
 
 export async function deleteActivity(id: string) {

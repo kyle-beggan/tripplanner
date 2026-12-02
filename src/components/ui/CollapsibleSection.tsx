@@ -25,15 +25,17 @@ export default function CollapsibleSection({
     const [isOpen, setIsOpen] = useState(defaultOpen)
 
     useEffect(() => {
+        if (!id) return
+
         const handleHashChange = () => {
-            if (id && window.location.hash === `#${id}`) {
+            if (window.location.hash === `#${id}`) {
                 setIsOpen(true)
             }
         }
 
         const handleExpandEvent = (e: Event) => {
             const customEvent = e as CustomEvent
-            if (id && customEvent.detail === id) {
+            if (customEvent.detail === id) {
                 setIsOpen(true)
             }
         }

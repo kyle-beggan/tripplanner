@@ -8,6 +8,27 @@ export async function middleware(request: NextRequest) {
         },
     })
 
+    const url = request.nextUrl.clone()
+    const path = url.pathname
+
+    // Skip auth overhead on OAuth callback route (it exchanges the code directly)
+    if (path.startsWith('/auth')) {
+        return response
+    }
+
+    // Public paths that don't need auth
+    const isPublicPath = path === '/login' || path === '/pending'
+
+    // Skip Supabase round-trips completely when no Supabase session cookies are present
+    const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith('sb-'))
+    if (!hasAuthCookie) {
+        if (!isPublicPath) {
+            url.pathname = '/login'
+            return NextResponse.redirect(url)
+        }
+        return response
+    }
+
     const supabase = createServerClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -39,12 +60,6 @@ export async function middleware(request: NextRequest) {
         console.error('Middleware Supabase getUser error:', err)
     }
 
-    const url = request.nextUrl.clone()
-    const path = url.pathname
-
-    // Public paths that don't need auth
-    const isPublicPath = path === '/login' || path.startsWith('/auth') || path === '/pending'
-
     // If no user and trying to access protected route, redirect to login
     if (!user && !isPublicPath) {
         url.pathname = '/login'
@@ -64,12 +79,12 @@ export async function middleware(request: NextRequest) {
         // Custom claims could optimize this, but let's query profile for safety.
 
         // *Optimization*: We can skip this if we are already on /pending or /login
-        if (path !== '/pending' && !path.startsWith('/auth')) {
+        if (path !== '/pending') {
             let profile = null;
             try {
                 const response = await supabase
                     .from('profiles')
-                    .select('status, role')
+                    .select('status')
                     .eq('id', user.id)
                     .single()
                 profile = response.data
@@ -113,6 +128,6 @@ export const config = {
          * - favicon.ico (favicon file)
          * Feel free to modify this pattern to include more paths.
          */
-        '/((?!_next/static|_next/image|favicon.ico|version.txt|api/version|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.json|version.txt|api/version|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2)$).*)',
     ],
 }

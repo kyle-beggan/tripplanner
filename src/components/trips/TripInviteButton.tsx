@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { Plus } from 'lucide-react'
-import InviteModal from './InviteModal'
+
+const InviteModal = dynamic(() => import('./InviteModal'), { ssr: false })
 
 interface TripInviteButtonProps {
     tripId: string
@@ -25,12 +27,14 @@ export default function TripInviteButton({ tripId, tripName, isOwnerOrAdmin }: T
                 Invite
             </button>
 
-            <InviteModal
-                isOpen={isOpen}
-                onClose={() => setIsOpen(false)}
-                tripId={tripId}
-                tripName={tripName}
-            />
+            {isOpen && (
+                <InviteModal
+                    isOpen={isOpen}
+                    onClose={() => setIsOpen(false)}
+                    tripId={tripId}
+                    tripName={tripName}
+                />
+            )}
         </>
     )
 }

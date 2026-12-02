@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { updateFeedbackStatus, FeedbackStatus } from '../actions'
 import { toast } from 'sonner'
-import { CheckCircle, Clock, Circle } from 'lucide-react'
 
 interface StatusSelectProps {
     feedbackId: string
@@ -26,14 +25,6 @@ export default function StatusSelect({ feedbackId, currentStatus }: StatusSelect
             toast.success('Status updated')
         }
         setIsLoading(false)
-    }
-
-    const getStatusIcon = (s: FeedbackStatus) => {
-        switch (s) {
-            case 'closed': return <CheckCircle className="h-4 w-4 text-green-500" />
-            case 'in_progress': return <Clock className="h-4 w-4 text-yellow-500" />
-            default: return <Circle className="h-4 w-4 text-gray-400" />
-        }
     }
 
     return (

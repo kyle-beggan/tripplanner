@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import Image from 'next/image'
-import { Upload, X, Loader2 } from 'lucide-react'
+import { Upload, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 interface AvatarUploadProps {
@@ -13,7 +13,6 @@ interface AvatarUploadProps {
 }
 
 export default function AvatarUpload({ uid, url, onUpload, size = 150 }: AvatarUploadProps) {
-    const supabase = createClient()
     const [avatarUrl, setAvatarUrl] = useState<string | null>(url)
     const [uploading, setUploading] = useState(false)
 
@@ -24,6 +23,7 @@ export default function AvatarUpload({ uid, url, onUpload, size = 150 }: AvatarU
     const uploadAvatar: React.ChangeEventHandler<HTMLInputElement> = async (event) => {
         try {
             setUploading(true)
+            const supabase = createClient()
 
             if (!event.target.files || event.target.files.length === 0) {
                 throw new Error('You must select an image to upload.')
@@ -67,6 +67,7 @@ export default function AvatarUpload({ uid, url, onUpload, size = 150 }: AvatarU
                         src={avatarUrl}
                         alt="Avatar"
                         fill
+                        sizes={`${size}px`}
                         className="object-cover"
                     />
                 ) : (

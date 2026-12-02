@@ -1,14 +1,15 @@
 import { createClient } from '@/utils/supabase/server'
+import { getUserProfile } from '@/utils/get-user-profile'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { Calendar, MapPin, ArrowLeft, User, Star, Clock, Camera, Users, ImageIcon } from 'lucide-react'
+import dynamic from 'next/dynamic'
+import { Calendar, ArrowLeft, User, Users, ImageIcon } from 'lucide-react'
 import { format, differenceInDays } from 'date-fns'
 import TripRSVPButton from '@/components/trips/TripRSVPButton'
 import TripLegs from '@/components/trips/TripLegs'
 import TripInviteButton from '@/components/trips/TripInviteButton'
 import TripCostSummary from '@/components/trips/TripCostSummary'
 import FlightEstimateCard from '@/components/trips/FlightEstimateCard'
-import { getEstimateFlightPrice } from '@/app/trips/flight-actions'
 import TripJoinAllButton from '@/components/trips/TripJoinAllButton'
 import CollapsibleSection from '@/components/ui/CollapsibleSection'
 import TripPhotosSection from '@/components/trips/TripPhotosSection'
@@ -16,7 +17,8 @@ import TripDetailsSection from '@/components/trips/TripDetailsSection'
 import LiveTripStatus from '@/components/trips/LiveTripStatus'
 import TripHeaderGoingButton from '@/components/trips/TripHeaderGoingButton'
 import TripFloatingNav from '@/components/trips/TripFloatingNav'
-import TripWalkthrough from '@/components/trips/TripWalkthrough'
+
+const TripWalkthrough = dynamic(() => import('@/components/trips/TripWalkthrough'))
 
 interface ScheduledActivity {
     time: string
@@ -54,6 +56,8 @@ interface Lodging {
     booked: boolean
     estimated_cost_per_person?: number
     total_cost?: number
+    lat?: number
+    lng?: number
 }
 
 interface PageProps {
@@ -63,30 +67,39 @@ interface PageProps {
 }
 
 export default async function TripDetailsPage({ params }: PageProps) {
-    const supabase = await createClient()
-    const { id: rawId } = await params
+    const [{ id: rawId }, supabase, { user, profile }] = await Promise.all([
+        params,
+        createClient(),
+        getUserProfile()
+    ])
     const id = typeof rawId === 'string' ? rawId.trim() : ''
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-
 
     if (!id || id.length < 32) {
         console.error('Invalid ID:', id)
         notFound()
     }
 
-    // Fetch core data in parallel
+    // Fetch core data in parallel (reusing RootLayout's cached user/profile)
     const [
         { data: trip, error: tripError },
-        { data: profile },
         { data: participantsData, error: participantsError },
         { data: activitiesData }
     ] = await Promise.all([
-        supabase.from('trips').select('*').eq('id', id).single(),
-        supabase.from('profiles').select('role, home_airport, has_seen_trip_walkthrough, status').eq('id', user?.id || '00000000-0000-0000-0000-000000000000').single(),
+        supabase
+            .from('trips')
+            .select('id, name, description, owner_id, start_date, end_date, locations, activities, estimated_participants')
+            .eq('id', id)
+            .single(),
         supabase.from('trip_participants').select(`
-            *,
+            id,
+            user_id,
+            status,
+            role,
+            guests,
+            arrival_date,
+            departure_date,
+            is_flying,
+            interested_activities,
             profile:profiles!trip_participants_user_id_fkey(
                 first_name,
                 last_name,
@@ -112,24 +125,29 @@ export default async function TripDetailsPage({ params }: PageProps) {
         console.error('Participants fetch error:', participantsError)
     }
 
-    // Fetch owner profile (depends on trip data)
-    const { data: owner } = await supabase
-        .from('profiles')
-        .select('full_name, avatar_url')
-        .eq('id', trip.owner_id)
-        .single()
+    // Reuse owner profile from participants if owner is already in participants list, else fetch
+    const participants = (participantsData || []) as any[]
+    const ownerParticipant = participants.find(p => p.user_id === trip.owner_id)
+    let owner: { full_name?: string | null; avatar_url?: string | null } | null =
+        ownerParticipant?.profile
+            ? (Array.isArray(ownerParticipant.profile) ? ownerParticipant.profile[0] : ownerParticipant.profile)
+            : null
+
+    if (!owner) {
+        const { data: ownerData } = await supabase
+            .from('profiles')
+            .select('full_name, avatar_url')
+            .eq('id', trip.owner_id)
+            .single()
+        owner = ownerData
+    }
 
     const isOwner = user?.id === trip.owner_id
     const isAdmin = profile?.role === 'admin'
     const isEditable = isOwner || isAdmin
 
     const legs = Array.isArray(trip.locations) ? (trip.locations as TripLeg[]) : []
-    const tripActivities = Array.isArray(trip.activities) ? (trip.activities as string[]) : []
-
     const activityMap = new Map((activitiesData || []).map(a => [a.name, a]))
-
-    // Process participants
-    const participants = participantsData || []
 
     // Helper to format dates consistently without timezone shifts
     const formatDate = (dateString: string | null | undefined, formatStr: string = 'MMM d, yyyy') => {
@@ -149,159 +167,117 @@ export default async function TripDetailsPage({ params }: PageProps) {
         }
     }
 
-    const going = participants.filter(p => p.status === 'going')
-    const notComing = participants.filter(p => p.status === 'declined')
+    // Single pass over participants
+    const going: typeof participants = []
+    const notComing: typeof participants = []
+    let totalConfirmed = 0
+    let userParticipation: (typeof participants)[number] | null = null
 
-    const totalConfirmed = going.reduce((acc, p) => {
-        const guestCount = Array.isArray(p.guests) ? p.guests.length : 0
-        return acc + 1 + guestCount
-    }, 0)
-
-
-
-    // Calculate estimated costs
-    // 1. Lodging: Sum of all total_cost / estimated participants
-    // User request: "The estimated cost for lodging should be the total of all lodging entries for the entire trip divided by the estimated number of participants for the trip."
-
-    const estimatedParticipantsCount = trip.estimated_participants || 1 // Fallback to 1 to avoid division by zero
-
-    // 1. Lodging: 
-    // - Hotels: (estimated_cost_per_person * nights)
-    // - Airbnbs/Other: (total_cost / estimated participants)
-
-    const lodgingEstPerPerson = legs.reduce((totalPerPerson, leg) => {
-        const legLodging = leg.lodging || []
-
-        let nights = 0
-        if (leg.start_date && leg.end_date) {
-            nights = differenceInDays(new Date(leg.end_date), new Date(leg.start_date))
+    for (const p of participants) {
+        if (user && p.user_id === user.id) {
+            userParticipation = p
         }
-
-        const legCostPerPerson = legLodging.reduce((acc, l) => {
-            if (l.type === 'hotel') {
-                // Hotel cost is entered as per person PER NIGHT
-                return acc + ((l.estimated_cost_per_person || 0) * nights)
-            } else {
-                // Airbnb/Other is entered as TOTAL trip cost
-                return acc + ((l.total_cost || 0) / estimatedParticipantsCount)
-            }
-        }, 0)
-
-        return totalPerPerson + legCostPerPerson
-    }, 0)
-
-    // 2. Activities: Sum of all estimated_cost in schedule
-    // Calculate total potential cost (if one did everything) AND personal cost (what they opted into)
-    let totalActivityPotential = 0
-    let myActivityCost = 0
-
-    legs.forEach(leg => {
-        const schedule = leg.schedule || []
-        schedule.forEach(day => {
-            day.activities.forEach(act => {
-                const cost = act.estimated_cost || 0
-                totalActivityPotential += cost
-
-                // If user is participating, add to their personal total
-                const actParticipants = (act as any).participants || [] // Type cast needed until ScheduleActivity interface updated fully in this file
-                if (user && actParticipants.includes(user.id)) {
-                    myActivityCost += cost
-                }
-            })
-        })
-    })
-
-    const userParticipation = user ? participants.find(p => p.user_id === user.id) : null
-    const isUserGoing = userParticipation?.status === 'going'
-
-    // Calculate activity participation stats
-    let totalActivities = 0
-    let joinedActivities = 0
-    let hasActivities = false
-
-    if (user) {
-        legs.forEach(leg => {
-            const schedule = leg.schedule || []
-            schedule.forEach(day => {
-                if (day.activities && day.activities.length > 0) {
-                    day.activities.forEach(act => {
-                        totalActivities++
-                        const actParticipants = (act as any).participants || []
-                        if (actParticipants.includes(user.id)) {
-                            joinedActivities++
-                        }
-                    })
-                }
-            })
-        })
-
-        if (totalActivities > 0) {
-            hasActivities = true
+        if (p.status === 'going') {
+            going.push(p)
+            totalConfirmed += 1 + (Array.isArray(p.guests) ? p.guests.length : 0)
+        } else if (p.status === 'declined') {
+            notComing.push(p)
         }
     }
 
+    const isUserGoing = userParticipation?.status === 'going'
+    const estimatedParticipantsCount = trip.estimated_participants || 1
 
-    // Flight estimates are now handled client-side on-demand to speed up page load
-    const flightEstimate = null
-    const flightCost = null
-
-    // Aggregate all photos from all activities
-    const allPhotos: { url: string; activityName: string }[] = []
-    legs.forEach(leg => {
-        leg.schedule?.forEach(day => {
-            day.activities.forEach((act: any) => {
-                if (act.photos && Array.isArray(act.photos)) {
-                    act.photos.forEach((url: string) => {
-                        allPhotos.push({
-                            url,
-                            activityName: act.description
-                        })
-                    })
-                }
-            })
-        })
-    })
     // Live Trip Detection
     const now = new Date()
     const todayStr = format(now, 'yyyy-MM-dd')
+    const nowTime = format(now, 'HH:mm')
 
     let isLive = false
-    let currentActivity = null
-    let nextActivity = null
-    let currentDayLeg = null
-
     if (trip.start_date && trip.end_date) {
         const tripStart = new Date(trip.start_date)
         const tripEnd = new Date(trip.end_date)
-        // Set to start/end of day to be inclusive
         tripStart.setHours(0, 0, 0, 0)
         tripEnd.setHours(23, 59, 59, 999)
-
         isLive = now >= tripStart && now <= tripEnd
     }
 
-    if (isLive) {
-        // Find today's activities to show Now/Next
-        legs.forEach(leg => {
-            leg.schedule?.forEach(day => {
-                if (day.date.split('T')[0] === todayStr) {
-                    currentDayLeg = leg
-                    const sortedActs = [...day.activities].sort((a, b) => a.time.localeCompare(b.time))
+    // Single pass over legs for lodging cost, activity costs/counts, photos, and live status
+    let lodgingEstPerPerson = 0
+    let totalActivityPotential = 0
+    let myActivityCost = 0
+    let totalActivities = 0
+    let joinedActivities = 0
+    const allPhotos: { url: string; activityName: string }[] = []
+    let currentActivity: ScheduledActivity | null = null
+    let nextActivity: ScheduledActivity | null = null
+    let foundLiveDay = false
 
-                    const nowTime = format(now, 'HH:mm')
+    for (const leg of legs) {
+        const legLodging = leg.lodging || []
+        const nights = leg.start_date && leg.end_date
+            ? differenceInDays(new Date(leg.end_date), new Date(leg.start_date))
+            : 0
 
-                    // Find current (last one that has passed)
-                    for (let i = 0; i < sortedActs.length; i++) {
-                        if (sortedActs[i].time <= nowTime) {
-                            currentActivity = sortedActs[i]
-                        } else {
-                            nextActivity = sortedActs[i]
-                            break
-                        }
+        for (const l of legLodging) {
+            if (l.type === 'hotel') {
+                lodgingEstPerPerson += (l.estimated_cost_per_person || 0) * nights
+            } else {
+                lodgingEstPerPerson += (l.total_cost || 0) / estimatedParticipantsCount
+            }
+        }
+
+        const schedule = leg.schedule || []
+        for (const day of schedule) {
+            for (const act of day.activities) {
+                const cost = act.estimated_cost || 0
+                totalActivityPotential += cost
+
+                const actParticipants = act.participants || []
+                if (user) {
+                    totalActivities++
+                    if (actParticipants.includes(user.id)) {
+                        myActivityCost += cost
+                        joinedActivities++
                     }
                 }
-            })
-        })
+
+                const actPhotos = (act as any).photos
+                if (Array.isArray(actPhotos)) {
+                    for (const url of actPhotos) {
+                        allPhotos.push({ url, activityName: act.description })
+                    }
+                }
+            }
+
+            if (isLive && !foundLiveDay && day.date.split('T')[0] === todayStr) {
+                foundLiveDay = true
+                const sortedActs = [...day.activities].sort((a, b) => a.time.localeCompare(b.time))
+                for (const act of sortedActs) {
+                    if (act.time <= nowTime) {
+                        currentActivity = act
+                    } else {
+                        nextActivity = act
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    const hasActivities = !!user && totalActivities > 0
+
+    // Flight estimates are handled client-side on-demand to speed up page load
+    const flightEstimate = null
+    const flightCost = null
+
+    // Slim trip prop for TripRSVPButton (avoids duplicating large locations JSONB in RSC flight payload)
+    const rsvpTrip = {
+        id: trip.id,
+        name: trip.name,
+        start_date: trip.start_date,
+        end_date: trip.end_date,
+        activities: trip.activities
     }
 
     return (
@@ -347,7 +323,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                 </Link>
                             )}
                             <TripRSVPButton
-                                trip={trip}
+                                trip={rsvpTrip}
                                 initialData={userParticipation}
                             />
                         </div>
@@ -429,6 +405,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                         userId={user?.id}
                         participants={participants}
                         isUserGoing={isUserGoing}
+                        googleMapsApiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || ''}
                     />
                 </section>
 
@@ -467,6 +444,10 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                                 <img
                                                     src={participant.profile.avatar_url}
                                                     alt={participant.profile.full_name || participant.profile.username || 'User avatar'}
+                                                    width={64}
+                                                    height={64}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="h-12 w-12 sm:h-16 sm:w-16 rounded-full object-cover bg-gray-100 ring-2 ring-white"
                                                 />
                                             </>
@@ -515,6 +496,10 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                                 <img
                                                     src={participant.profile.avatar_url}
                                                     alt={participant.profile.username}
+                                                    width={24}
+                                                    height={24}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="h-6 w-6 rounded-full object-cover bg-gray-100 ring-1 ring-white"
                                                 />
                                             </>

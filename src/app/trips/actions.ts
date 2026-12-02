@@ -1,9 +1,9 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
+import { getTripActionContext, sortActivitiesByTime } from '@/utils/trip-auth'
 import { revalidatePath } from 'next/cache'
 import { differenceInDays } from 'date-fns'
-import { getEstimateFlightPrice } from './flight-actions'
 
 export async function deleteTrip(tripId: string) {
     const supabase = await createClient()
@@ -26,30 +26,14 @@ export async function deleteTrip(tripId: string) {
 }
 
 export async function addToTripAgenda(tripId: string, place: any) {
-    const supabase = await createClient()
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, agenda',
+        includeProfile: true
+    })
 
     if (!user) {
         throw new Error('Unauthorized')
     }
-
-    // Check if user is owner or admin
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, agenda')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
 
     if (!isOwner && !isAdmin) {
         throw new Error('Unauthorized: Only the host or an admin can modify the agenda')
@@ -96,33 +80,13 @@ export async function addToTripAgenda(tripId: string, place: any) {
 
 // Lodging actions
 export async function addLodgingToLeg(tripId: string, legIndex: number, lodgingData: any, estimatedCostPerPerson?: number) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+        includeParticipant: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: participant } = await supabase
-        .from('trip_participants')
-        .select('status')
-        .eq('trip_id', tripId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
-    const isGoing = participant?.status === 'going'
 
     if (!trip || (!isOwner && !isAdmin && !isGoing)) {
         return { success: false, message: "You must RSVP \"I'm in\" for the trip before you can add lodging." }
@@ -136,10 +100,23 @@ export async function addLodgingToLeg(tripId: string, legIndex: number, lodgingD
     if (!leg.lodging) leg.lodging = []
 
     // Convert Place object to Lodging object
+    const lat = typeof lodgingData.location?.latitude === 'number'
+        ? lodgingData.location.latitude
+        : typeof lodgingData.lat === 'number'
+            ? lodgingData.lat
+            : undefined
+    const lng = typeof lodgingData.location?.longitude === 'number'
+        ? lodgingData.location.longitude
+        : typeof lodgingData.lng === 'number'
+            ? lodgingData.lng
+            : undefined
+
     const newLodging = {
         id: lodgingData.id,
         name: lodgingData.displayName?.text || lodgingData.name,
         address: lodgingData.formattedAddress,
+        lat,
+        lng,
         type: 'hotel', // Default for Google Places
         price_level: lodgingData.priceLevel ? lodgingData.priceLevel.length : undefined, // Google returns "PRICE_LEVEL_EXPENSIVE" or "EXPENSIVE" usually, need adaptation if it's enum
         rating: lodgingData.rating,
@@ -169,26 +146,12 @@ export async function addLodgingToLeg(tripId: string, legIndex: number, lodgingD
 }
 
 export async function removeLodgingFromLeg(tripId: string, legIndex: number, lodgingId: string) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
-
     if (!trip) return { success: false, message: 'Trip not found' }
 
     const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
@@ -196,16 +159,16 @@ export async function removeLodgingFromLeg(tripId: string, legIndex: number, lod
 
     if (!leg || !leg.lodging) return { success: false, message: 'Lodging not found' }
 
-    const lodging = leg.lodging.find((l: any) => l.id === lodgingId)
-    if (!lodging) return { success: false, message: 'Lodging not found' }
+    const lodgingIdx = leg.lodging.findIndex((l: any) => l.id === lodgingId)
+    if (lodgingIdx === -1) return { success: false, message: 'Lodging not found' }
 
-    const isHost = lodging.host_id === user.id
+    const isHost = leg.lodging[lodgingIdx].host_id === user.id
 
     if (!isOwner && !isAdmin && !isHost) {
         return { success: false, message: 'Unauthorized' }
     }
 
-    leg.lodging = leg.lodging.filter((l: any) => l.id !== lodgingId)
+    leg.lodging.splice(lodgingIdx, 1)
 
     const { error } = await supabase
         .from('trips')
@@ -219,26 +182,12 @@ export async function removeLodgingFromLeg(tripId: string, legIndex: number, lod
 }
 
 export async function toggleLodgingBookingStatus(tripId: string, legIndex: number, lodgingId: string, isBooked: boolean) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
-
     if (!trip) return { success: false, message: 'Trip not found' }
 
     const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
@@ -277,33 +226,13 @@ export async function addCustomLodgingToLeg(tripId: string, legIndex: number, lo
     total_bedrooms?: number
     available_bedrooms?: number
 }) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+        includeParticipant: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: participant } = await supabase
-        .from('trip_participants')
-        .select('status')
-        .eq('trip_id', tripId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
-    const isGoing = participant?.status === 'going'
 
     if (!trip || (!isOwner && !isAdmin && !isGoing)) {
         return { success: false, message: "You must RSVP \"I'm in\" for the trip before you can add lodging." }
@@ -350,34 +279,13 @@ export async function addCustomLodgingToLeg(tripId: string, legIndex: number, lo
 }
 
 export async function addActivityToLegSchedule(tripId: string, legIndex: number, date: string, time: string, title: string, place?: any, cost?: number, locationName?: string, venmoLink?: string) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+        includeParticipant: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    // Check RSVP status
-    const { data: participant } = await supabase
-        .from('trip_participants')
-        .select('status')
-        .eq('trip_id', tripId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
-    const isGoing = participant?.status === 'going'
 
     if (!trip || (!isOwner && !isAdmin && !isGoing)) {
         return { success: false, message: 'Only trip owners, admins, or attendees who have RSVP\'d "I\'m in" can add activities.' }
@@ -406,7 +314,7 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
         }
         leg.schedule.push(daySchedule)
         // Sort schedule by date
-        leg.schedule.sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
+        leg.schedule.sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)))
     }
 
     if (!daySchedule.activities) daySchedule.activities = []
@@ -427,17 +335,13 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
     daySchedule.activities.push(newActivity)
 
     // Sort activities by time
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    sortActivitiesByTime(daySchedule.activities)
 
     const { error, data } = await supabase
         .from('trips')
         .update({ locations })
         .eq('id', tripId)
-        .select()
+        .select('id')
 
     if (error) return { success: false, message: error.message }
     if (!data || data.length === 0) {
@@ -452,29 +356,14 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
 }
 
 export async function sendTripInvitation(tripId: string, emails: string[], message: string) {
-    // 1. Verify user session
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    // 1. Verify user session & permissions in parallel
+    const { user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, name, locations, estimated_participants',
+        includeProfile: true
+    })
 
     if (!user) return { success: false, message: 'Unauthorized' }
-
-    // 2. Verify permissions (Owner or Admin)
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, name, locations, estimated_participants')
-        .eq('id', tripId)
-        .single()
-
     if (!trip) return { success: false, message: 'Trip not found' }
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
 
     if (!isOwner && !isAdmin) {
         return { success: false, message: 'You do not have permission to invite people to this trip.' }
@@ -543,13 +432,9 @@ export async function sendTripInvitation(tripId: string, emails: string[], messa
             baseUrl = host ? `${protocol}://${host}` : 'https://lfgplaces.com'
         }
 
-        // Send to each recipient
-        const emailPromises = emails.map(email => {
-            return resend.emails.send({
-                from: 'LFG Places <invites@lfgplaces.com>',
-                to: email,
-                subject: `Invitation to ${trip.name}`,
-                html: `
+        // Precompute email HTML once instead of rebuilding itinerary HTML per recipient
+        const itineraryHtml = formatItineraryHTML(trip.locations)
+        const invitationHtml = `
                     <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px; background-color: #ffffff; color: #1f2937;">
                         <div style="text-align: center; margin-bottom: 32px;">
                             <h1 style="color: #4f46e5; font-size: 28px; font-weight: 800; margin: 0;">LFG Places</h1>
@@ -590,7 +475,7 @@ export async function sendTripInvitation(tripId: string, emails: string[], messa
                         </div>
 
                         <div style="margin-bottom: 32px;">
-                            ${formatItineraryHTML(trip.locations)}
+                            ${itineraryHtml}
                         </div>
 
                         <div style="text-align: center;">
@@ -610,6 +495,14 @@ export async function sendTripInvitation(tripId: string, emails: string[], messa
                         </div>
                     </div>
                 `
+
+        // Send to each recipient
+        const emailPromises = emails.map(email => {
+            return resend.emails.send({
+                from: 'LFG Places <invites@lfgplaces.com>',
+                to: email,
+                subject: `Invitation to ${trip.name}`,
+                html: invitationHtml
             })
         })
 
@@ -718,26 +611,12 @@ export async function updateLodgingInLeg(tripId: string, legIndex: number, lodgi
     total_bedrooms?: number
     available_bedrooms?: number
 }) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
-
     if (!trip) return { success: false, message: 'Trip not found' }
 
     const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
@@ -755,11 +634,16 @@ export async function updateLodgingInLeg(tripId: string, legIndex: number, lodgi
         return { success: false, message: 'Unauthorized' }
     }
 
-    // Merge updates
+    // Merge updates (clear cached coordinates if address changed so map re-geocodes)
     const currentLodging = leg.lodging[lodgingIndex]
+    const addressChanged =
+        updates.address !== undefined &&
+        (updates.address || '').trim() !== (currentLodging.address || '').trim()
+
     leg.lodging[lodgingIndex] = {
         ...currentLodging,
-        ...updates
+        ...updates,
+        ...(addressChanged ? { lat: undefined, lng: undefined } : {})
     }
 
     const { error } = await supabase
@@ -774,28 +658,16 @@ export async function updateLodgingInLeg(tripId: string, legIndex: number, lodgi
 }
 
 export async function toggleActivityParticipation(tripId: string, legIndex: number, date: string, activityIndex: number) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'locations',
+        includeProfile: false,
+        includeParticipant: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('locations')
-        .eq('id', tripId)
-        .single()
-
     if (!trip) return { success: false, message: 'Trip not found' }
 
-    // Check RSVP status
-    const { data: participant } = await supabase
-        .from('trip_participants')
-        .select('status')
-        .eq('trip_id', tripId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-    if (participant?.status !== 'going') {
+    if (!isGoing) {
         return { success: false, message: 'You must RSVP "I\'m in" for the trip before joining activities.' }
     }
 
@@ -807,15 +679,7 @@ export async function toggleActivityParticipation(tripId: string, legIndex: numb
     const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date.split('T')[0])
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
-    // Re-sort to match UI index if needed, OR verify index. 
-    // WARN: Index might be fragile if array isn't sorted same way. 
-    // Ideally we'd validte by content, but for now we trust the sorted order if consistent.
-    // Let's rely on finding by index after ensuring sort.
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    sortActivitiesByTime(daySchedule.activities)
 
     const activity = daySchedule.activities[activityIndex]
 
@@ -843,28 +707,16 @@ export async function toggleActivityParticipation(tripId: string, legIndex: numb
 }
 
 export async function joinAllTripActivities(tripId: string) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'locations',
+        includeProfile: false,
+        includeParticipant: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('locations')
-        .eq('id', tripId)
-        .single()
-
     if (!trip) return { success: false, message: 'Trip not found' }
 
-    // Check RSVP status
-    const { data: participant } = await supabase
-        .from('trip_participants')
-        .select('status')
-        .eq('trip_id', tripId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-    if (participant?.status !== 'going') {
+    if (!isGoing) {
         return { success: false, message: 'You must RSVP "I\'m in" for the trip before joining activities.' }
     }
 
@@ -977,26 +829,13 @@ export async function updateParticipantIsFlying(tripId: string, isFlying: boolea
 }
 
 export async function removeActivityFromLegSchedule(tripId: string, legIndex: number, date: string, activityIndex: number) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
     if (!trip) return { success: false, message: 'Trip not found' }
-    const isOwner = trip.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
 
     const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
     const leg = locations[legIndex]
@@ -1006,12 +845,7 @@ export async function removeActivityFromLegSchedule(tripId: string, legIndex: nu
     const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date.split('T')[0])
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
-    // Sort to ensure index matches UI if needed, though toggleActivityParticipation does this
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    sortActivitiesByTime(daySchedule.activities)
 
     if (activityIndex < 0 || activityIndex >= daySchedule.activities.length) {
         return { success: false, message: 'Invalid activity index' }
@@ -1056,39 +890,23 @@ export async function updateActivityInLegSchedule(
         venmoLink?: string
     }
 ) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id, locations')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
     if (!trip) return { success: false, message: 'Trip not found' }
-    const isOwner = trip.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
 
     const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
     const leg = locations[legIndex]
 
+    if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found' }
+
     const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date.split('T')[0])
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
-    // Ensure activities are sorted to match index logic
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    sortActivitiesByTime(daySchedule.activities)
 
     if (activityIndex < 0 || activityIndex >= daySchedule.activities.length) {
         return { success: false, message: 'Invalid activity index' }
@@ -1097,9 +915,11 @@ export async function updateActivityInLegSchedule(
     const activity = daySchedule.activities[activityIndex]
     const isCreator = activity.creator_id === user.id
 
-    if (!trip || (!isOwner && !isAdmin && !isCreator)) {
+    if (!isOwner && !isAdmin && !isCreator) {
         return { success: false, message: 'Only the activity creator, trip owner, or admin can edit this activity.' }
     }
+
+    const timeChanged = activity.time !== updatedData.time
 
     // Update the activity
     activity.time = updatedData.time
@@ -1108,12 +928,10 @@ export async function updateActivityInLegSchedule(
     activity.location_name = updatedData.locationName
     activity.venmo_link = updatedData.venmoLink
 
-    // Re-sort activities if time changed
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    // Re-sort activities only if time changed
+    if (timeChanged) {
+        sortActivitiesByTime(daySchedule.activities)
+    }
 
     const { error } = await supabase
         .from('trips')
@@ -1126,13 +944,15 @@ export async function updateActivityInLegSchedule(
     return { success: true }
 }
 
-export async function addActivityPhoto(
+export async function addActivityPhotos(
     tripId: string,
     legIndex: number,
     date: string,
     activityIndex: number,
-    photoUrl: string
+    photoUrls: string[]
 ) {
+    if (!photoUrls || photoUrls.length === 0) return { success: true }
+
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('Unauthorized')
@@ -1152,18 +972,13 @@ export async function addActivityPhoto(
     const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date)
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
-    // Sort to match index
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    sortActivitiesByTime(daySchedule.activities)
 
     const activity = daySchedule.activities[activityIndex]
     if (!activity) return { success: false, message: 'Activity not found' }
 
     if (!activity.photos) activity.photos = []
-    activity.photos.push(photoUrl)
+    activity.photos.push(...photoUrls)
 
     const { error } = await supabase
         .from('trips')
@@ -1174,6 +989,16 @@ export async function addActivityPhoto(
 
     revalidatePath(`/trips/${tripId}`)
     return { success: true }
+}
+
+export async function addActivityPhoto(
+    tripId: string,
+    legIndex: number,
+    date: string,
+    activityIndex: number,
+    photoUrl: string
+) {
+    return addActivityPhotos(tripId, legIndex, date, activityIndex, [photoUrl])
 }
 
 export async function removeActivityPhoto(
@@ -1202,12 +1027,7 @@ export async function removeActivityPhoto(
     const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date)
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
-    // Sort to match index
-    daySchedule.activities.sort((a: any, b: any) => {
-        const timeA = a.time.replace(':', '')
-        const timeB = b.time.replace(':', '')
-        return parseInt(timeA) - parseInt(timeB)
-    })
+    sortActivitiesByTime(daySchedule.activities)
 
     const activity = daySchedule.activities[activityIndex]
     if (!activity) return { success: false, message: 'Activity not found' }
@@ -1228,25 +1048,12 @@ export async function removeActivityPhoto(
 }
 
 export async function updateTripDescription(tripId: string, description: string) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id',
+        includeProfile: true
+    })
 
     if (!user) throw new Error('Unauthorized')
-
-    const { data: trip } = await supabase
-        .from('trips')
-        .select('owner_id')
-        .eq('id', tripId)
-        .single()
-
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-    const isOwner = trip?.owner_id === user.id
-    const isAdmin = profile?.role === 'admin'
 
     if (!trip || (!isOwner && !isAdmin)) {
         return { success: false, message: 'Unauthorized' }

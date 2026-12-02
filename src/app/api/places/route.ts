@@ -35,7 +35,7 @@ export async function POST(request: Request) {
                 'Content-Type': 'application/json',
                 'X-Goog-Api-Key': apiKey,
                 // Request specific fields to manage billing/latency
-                'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri,places.photos,places.priceLevel,places.websiteUri,nextPageToken'
+                'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri,places.photos,places.priceLevel,places.websiteUri,nextPageToken'
             },
             body: JSON.stringify({
                 textQuery: textQuery,
@@ -98,6 +98,12 @@ export async function POST(request: Request) {
                         id: p.place_id,
                         displayName: { text: p.name },
                         formattedAddress: p.formatted_address,
+                        location: p.geometry?.location
+                            ? {
+                                latitude: p.geometry.location.lat,
+                                longitude: p.geometry.location.lng,
+                            }
+                            : undefined,
                         rating: p.rating,
                         userRatingCount: p.user_ratings_total,
                         googleMapsUri: `https://www.google.com/maps/place/?q=place_id:${p.place_id}`,

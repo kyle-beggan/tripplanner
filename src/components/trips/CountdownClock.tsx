@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Timer, CalendarDays } from 'lucide-react'
 
 interface CountdownClockProps {
@@ -16,11 +16,24 @@ export default function CountdownClock({ startDate, isCompact }: CountdownClockP
         seconds: number
     } | null>(null)
 
+    const formattedStartDate = useMemo(
+        () => new Date(startDate).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }),
+        [startDate]
+    )
+
     useEffect(() => {
+        const startMs = new Date(startDate).getTime()
+        let timer: ReturnType<typeof setInterval> | null = null
+
+        const stop = () => {
+            if (timer !== null) {
+                clearInterval(timer)
+                timer = null
+            }
+        }
+
         const calculateTimeLeft = () => {
-            const start = new Date(startDate).getTime()
-            const now = new Date().getTime()
-            const difference = start - now
+            const difference = startMs - Date.now()
 
             if (difference > 0) {
                 setTimeLeft({
@@ -29,15 +42,36 @@ export default function CountdownClock({ startDate, isCompact }: CountdownClockP
                     minutes: Math.floor((difference / 1000 / 60) % 60),
                     seconds: Math.floor((difference / 1000) % 60)
                 })
-            } else {
-                setTimeLeft(null)
+                return true
+            }
+
+            setTimeLeft(null)
+            stop()
+            return false
+        }
+
+        const startTicking = () => {
+            if (document.hidden || timer !== null) return
+            if (calculateTimeLeft()) {
+                timer = setInterval(calculateTimeLeft, 1000)
             }
         }
 
-        calculateTimeLeft()
-        const timer = setInterval(calculateTimeLeft, 1000)
+        const handleVisibilityChange = () => {
+            if (document.hidden) {
+                stop()
+            } else {
+                startTicking()
+            }
+        }
 
-        return () => clearInterval(timer)
+        startTicking()
+        document.addEventListener('visibilitychange', handleVisibilityChange)
+
+        return () => {
+            stop()
+            document.removeEventListener('visibilitychange', handleVisibilityChange)
+        }
     }, [startDate])
 
     if (!timeLeft) return null
@@ -81,7 +115,7 @@ export default function CountdownClock({ startDate, isCompact }: CountdownClockP
 
                 <div className="flex items-center gap-2 text-gray-500 text-sm font-medium pt-2">
                     <CalendarDays className="w-4 h-4" />
-                    Departs {new Date(startDate).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
+                    Departs {formattedStartDate}
                 </div>
             </div>
         </section>

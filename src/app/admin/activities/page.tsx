@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getActivities, createActivity, deleteActivity, updateActivity, type Activity } from './actions'
-import { Loader2, Plus, Trash2, ArrowLeft, MapPin } from 'lucide-react'
+import { Loader2, Plus, ArrowLeft, MapPin } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
@@ -52,7 +52,13 @@ export default function ActivitiesPage() {
             toast.success('Activity added')
             setNewActivity('')
             setRequiresGps(false)
-            loadActivities()
+            if (result.activity) {
+                setActivities(prev =>
+                    [...prev, result.activity!].sort((a, b) => a.name.localeCompare(b.name))
+                )
+            } else {
+                loadActivities()
+            }
         } else {
             toast.error(result.error || 'Failed to add activity')
         }
@@ -69,12 +75,20 @@ export default function ActivitiesPage() {
                 const result = await deleteActivity(id)
                 if (result.success) {
                     toast.success('Activity deleted')
-                    loadActivities()
+                    setActivities(prev => prev.filter(a => a.id !== id))
                 } else {
                     toast.error(result.error || 'Failed to delete activity')
                 }
             }
         })
+    }
+
+    const handleActivityUpdated = (id: string, name: string, updatedRequiresGps: boolean) => {
+        setActivities(prev =>
+            prev
+                .map(a => (a.id === id ? { ...a, name, requires_gps: updatedRequiresGps } : a))
+                .sort((a, b) => a.name.localeCompare(b.name))
+        )
     }
 
     const executeConfirmation = async () => {
@@ -164,7 +178,7 @@ export default function ActivitiesPage() {
                                             key={activity.id}
                                             activity={activity}
                                             onDelete={handleDelete}
-                                            onUpdate={loadActivities}
+                                            onUpdate={handleActivityUpdated}
                                         />
                                     ))
                                 ) : (
@@ -180,15 +194,17 @@ export default function ActivitiesPage() {
                 </div>
             </div>
 
-            <ConfirmationModal
-                isOpen={confirmation.isOpen}
-                onClose={() => setConfirmation(prev => ({ ...prev, isOpen: false }))}
-                onConfirm={executeConfirmation}
-                title={confirmation.title}
-                message={confirmation.message}
-                isDestructive={confirmation.isDestructive}
-                isLoading={processingAction}
-            />
+            {confirmation.isOpen && (
+                <ConfirmationModal
+                    isOpen={confirmation.isOpen}
+                    onClose={() => setConfirmation(prev => ({ ...prev, isOpen: false }))}
+                    onConfirm={executeConfirmation}
+                    title={confirmation.title}
+                    message={confirmation.message}
+                    isDestructive={confirmation.isDestructive}
+                    isLoading={processingAction}
+                />
+            )}
         </div>
     )
 }
@@ -200,7 +216,7 @@ function ActivityRow({
 }: {
     activity: Activity
     onDelete: (id: string) => void
-    onUpdate: () => void
+    onUpdate: (id: string, name: string, requiresGps: boolean) => void
 }) {
     const [isEditing, setIsEditing] = useState(false)
     const [name, setName] = useState(activity.name)
@@ -214,7 +230,7 @@ function ActivityRow({
         if (result.success) {
             toast.success('Activity updated')
             setIsEditing(false)
-            onUpdate()
+            onUpdate(activity.id, name, requiresGps)
         } else {
             toast.error(result.error || 'Failed to update')
         }

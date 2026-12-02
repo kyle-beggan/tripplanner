@@ -28,6 +28,8 @@ interface Lodging {
     google_maps_uri?: string
     website_uri?: string
     booked: boolean
+    lat?: number
+    lng?: number
 }
 
 interface TripLeg {
@@ -49,9 +51,10 @@ interface TripLegsProps {
     participants?: any[]
     dataTimestamp?: number
     isUserGoing: boolean
+    googleMapsApiKey?: string
 }
 
-export default function TripLegs({ legs, tripId, isEditable, canManageBooking, activityMap, userId, participants, dataTimestamp, isUserGoing }: TripLegsProps) {
+export default function TripLegs({ legs, tripId, isEditable, canManageBooking, activityMap, userId, participants, dataTimestamp, isUserGoing, googleMapsApiKey }: TripLegsProps) {
     if (legs.length === 0) {
         return <p className="text-gray-500 italic">No locations added to this trip yet.</p>
     }
@@ -72,6 +75,7 @@ export default function TripLegs({ legs, tripId, isEditable, canManageBooking, a
                     participants={participants}
                     dataTimestamp={dataTimestamp}
                     isUserGoing={isUserGoing}
+                    googleMapsApiKey={googleMapsApiKey}
                 />
             ))}
         </div>

@@ -9,6 +9,7 @@ interface Place {
     id: string
     displayName: { text: string }
     formattedAddress: string
+    location?: { latitude: number; longitude: number }
     rating?: number
     userRatingCount?: number
     googleMapsUri?: string

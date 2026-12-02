@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getUsers, updateUserStatus, deleteUser } from '../actions'
-import { Loader2, Check, X, Shield, User, ArrowLeft } from 'lucide-react'
+import { Loader2, Shield, User, ArrowLeft } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
@@ -49,20 +49,38 @@ export default function AdminPage() {
         setLoading(false)
     }
 
+    const { pendingCount, approvedCount } = useMemo(() => {
+        let pending = 0
+        let approved = 0
+        for (const u of users) {
+            if (u.status === 'pending') pending++
+            else if (u.status === 'approved') approved++
+        }
+        return { pendingCount: pending, approvedCount: approved }
+    }, [users])
+
     const handleStatusUpdate = async (userId: string, status: 'approved' | 'rejected') => {
         setProcessingAction(true)
+        const previousUsers = users
         // Optimistic update
         setUsers(prev => prev.map(u => u.id === userId ? { ...u, status } : u))
 
         const result = await updateUserStatus(userId, status)
         if (result.error) {
             toast.error('Failed to update status: ' + result.error)
-            await loadUsers() // Revert on error
+            setUsers(previousUsers) // Revert in-place without full reload flash
         } else {
-            // Optional: loadUsers() again to be absolutely sure, 
-            // but the revalidatePath should handle it if using server components.
-            // For client state, let's just confirm it worked.
-            await loadUsers()
+            if (status === 'approved') {
+                if (result.emailSent) {
+                    toast.success('User approved and activation email sent.')
+                } else if (result.emailSent === false) {
+                    toast.warning(`User approved, but the activation email failed to send: ${result.emailError || 'Unknown error'}`)
+                } else {
+                    toast.success('User approved.')
+                }
+            } else {
+                toast.success('User status updated.')
+            }
         }
         setProcessingAction(false)
     }
@@ -78,7 +96,14 @@ export default function AdminPage() {
                 if (result.error) {
                     toast.error('Failed to update role: ' + result.error)
                 } else {
-                    loadUsers()
+                    setUsers(prev => prev.map(u => u.id === userId ? { ...u, status: 'approved', role: 'admin' } : u))
+                    if (result.emailSent) {
+                        toast.success('User promoted to admin and activation email sent.')
+                    } else if (result.emailSent === false) {
+                        toast.warning(`User promoted to admin, but the activation email failed to send: ${result.emailError || 'Unknown error'}`)
+                    } else {
+                        toast.success('User promoted to admin.')
+                    }
                 }
             }
         })
@@ -93,7 +118,8 @@ export default function AdminPage() {
             action: async () => {
                 const result = await deleteUser(userId)
                 if (result.success) {
-                    loadUsers()
+                    setUsers(prev => prev.filter(u => u.id !== userId))
+                    toast.success('User deleted.')
                 } else {
                     toast.error('Failed to delete user: ' + result.error)
                 }
@@ -136,13 +162,13 @@ export default function AdminPage() {
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <h3 className="text-gray-500 text-sm font-medium">Pending Approval</h3>
                     <p className="text-3xl font-bold text-indigo-600 mt-2">
-                        {users.filter(u => u.status === 'pending').length}
+                        {pendingCount}
                     </p>
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <h3 className="text-gray-500 text-sm font-medium">Active Users</h3>
                     <p className="text-3xl font-bold text-green-600 mt-2">
-                        {users.filter(u => u.status === 'approved').length}
+                        {approvedCount}
                     </p>
                 </div>
             </div>
@@ -156,7 +182,7 @@ export default function AdminPage() {
                                 <div className="flex items-center">
                                     <div className="h-10 w-10 flex-shrink-0 relative">
                                         {user.avatar_url ? (
-                                            <Image className="h-10 w-10 rounded-full object-cover" src={user.avatar_url} alt="" fill />
+                                            <Image className="h-10 w-10 rounded-full object-cover" src={user.avatar_url} alt="" fill sizes="40px" />
                                         ) : (
                                             <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold">
                                                 {(user.full_name || user.email || '?').charAt(0).toUpperCase()}
@@ -188,7 +214,8 @@ export default function AdminPage() {
                                 {user.status === 'pending' && (
                                     <button
                                         onClick={() => handleStatusUpdate(user.id, 'approved')}
-                                        className="flex-1 bg-green-600 text-white text-xs font-bold py-2 rounded-lg hover:bg-green-700 transition-colors"
+                                        disabled={processingAction}
+                                        className="flex-1 bg-green-600 text-white text-xs font-bold py-2 rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                     >
                                         Approve
                                     </button>
@@ -233,7 +260,7 @@ export default function AdminPage() {
                                     <div className="flex items-center">
                                         <div className="h-10 w-10 flex-shrink-0 relative">
                                             {user.avatar_url ? (
-                                                <Image className="h-10 w-10 rounded-full object-cover" src={user.avatar_url} alt="" fill />
+                                                <Image className="h-10 w-10 rounded-full object-cover" src={user.avatar_url} alt="" fill sizes="40px" />
                                             ) : (
                                                 <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold">
                                                     {(user.full_name || user.email || '?').charAt(0).toUpperCase()}
@@ -266,7 +293,8 @@ export default function AdminPage() {
                                         {user.status === 'pending' && (
                                             <button
                                                 onClick={() => handleStatusUpdate(user.id, 'approved')}
-                                                className="text-green-600 hover:text-green-900 text-xs font-semibold px-2 py-1 rounded hover:bg-green-50 transition-colors"
+                                                disabled={processingAction}
+                                                className="text-green-600 hover:text-green-900 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold px-2 py-1 rounded hover:bg-green-50 transition-colors"
                                             >
                                                 Approve
                                             </button>

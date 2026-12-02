@@ -1,5 +1,3 @@
-'use client'
-
 import { FeedbackComment } from '../actions'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -27,6 +25,10 @@ export default function CommentList({ comments }: CommentListProps) {
                                 <img
                                     src={comment.user.avatar_url}
                                     alt=""
+                                    width={40}
+                                    height={40}
+                                    loading="lazy"
+                                    decoding="async"
                                     className="h-10 w-10 rounded-full bg-gray-100"
                                 />
                             </>

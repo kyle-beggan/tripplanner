@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import {
     X,
     Clock,
@@ -19,7 +19,7 @@ import {
 import { createClient } from '@/utils/supabase/client'
 import { toast } from 'sonner'
 import Image from 'next/image'
-import { addActivityPhoto, removeActivityPhoto, toggleActivityParticipation } from '@/app/trips/actions'
+import { addActivityPhotos, removeActivityPhoto, toggleActivityParticipation } from '@/app/trips/actions'
 
 interface Participant {
     user_id: string
@@ -68,13 +68,17 @@ export default function ActivityDetailsModal({
     isUserGoing,
     isAdminOrOwner
 }: ActivityDetailsModalProps) {
-    const supabase = createClient()
     const [activeTab, setActiveTab] = useState<'details' | 'photos' | 'who'>('details')
     const [uploading, setUploading] = useState(false)
     const [joining, setJoining] = useState(false)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
-    const joinedParticipants = participants.filter(p => activity.participants?.includes(p.user_id))
+    const joinedParticipants = useMemo(() => {
+        if (!isOpen || !activity.participants || activity.participants.length === 0) return []
+        const participantIds = new Set(activity.participants)
+        return participants.filter(p => participantIds.has(p.user_id))
+    }, [isOpen, participants, activity.participants])
+
     const photos = activity.photos || []
 
     if (!isOpen) return null
@@ -85,27 +89,35 @@ export default function ActivityDetailsModal({
             if (!files || files.length === 0) return
 
             setUploading(true)
+            const supabase = createClient()
+            const fileList = Array.from(files)
 
-            for (let i = 0; i < files.length; i++) {
-                const file = files[i]
-                const fileExt = file.name.split('.').pop()
-                const fileName = `${tripId}/${date}/${activityIndex}-${Math.random()}.${fileExt}`
-                const filePath = fileName
+            // Upload all selected photos in parallel, then persist in a single DB update
+            const uploadedUrls = await Promise.all(
+                fileList.map(async (file) => {
+                    const fileExt = file.name.split('.').pop()
+                    const filePath = `${tripId}/${date}/${activityIndex}-${crypto.randomUUID()}.${fileExt}`
 
-                const { error: uploadError } = await supabase.storage
-                    .from('activity-photos')
-                    .upload(filePath, file)
+                    const { error: uploadError } = await supabase.storage
+                        .from('activity-photos')
+                        .upload(filePath, file)
 
-                if (uploadError) throw uploadError
+                    if (uploadError) throw uploadError
 
-                const { data } = supabase.storage.from('activity-photos').getPublicUrl(filePath)
+                    const { data } = supabase.storage.from('activity-photos').getPublicUrl(filePath)
+                    return data?.publicUrl || null
+                })
+            )
 
-                if (data) {
-                    await addActivityPhoto(tripId, legIndex, date, activityIndex, data.publicUrl)
+            const validUrls = uploadedUrls.filter((url): url is string => Boolean(url))
+            if (validUrls.length > 0) {
+                const res = await addActivityPhotos(tripId, legIndex, date, activityIndex, validUrls)
+                if (!res.success) {
+                    throw new Error(res.message || 'Failed to save uploaded photos')
                 }
             }
 
-            toast.success(`Successfully uploaded ${files.length} photo${files.length > 1 ? 's' : ''}`)
+            toast.success(`Successfully uploaded ${fileList.length} photo${fileList.length > 1 ? 's' : ''}`)
         } catch (error: any) {
             console.error('Upload error:', error)
             toast.error(error.message || 'Failed to upload photos')
@@ -348,6 +360,7 @@ export default function ActivityDetailsModal({
                                                 src={url}
                                                 alt={`Activity photo ${idx + 1}`}
                                                 fill
+                                                sizes="(max-width: 640px) 50vw, 200px"
                                                 className="object-cover transition-transform group-hover:scale-110 duration-500"
                                             />
                                             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -390,6 +403,7 @@ export default function ActivityDetailsModal({
                                                         src={p.profile.avatar_url}
                                                         alt={p.profile.full_name}
                                                         fill
+                                                        sizes="40px"
                                                         className="object-cover"
                                                     />
                                                 ) : (

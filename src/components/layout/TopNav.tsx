@@ -14,13 +14,13 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
     const dropdownRef = useRef<HTMLDivElement>(null)
     const mobileMenuRef = useRef<HTMLDivElement>(null)
     const router = useRouter()
-    const supabase = createClient()
 
     const displayName = profile?.full_name || profile?.username || user?.email?.split('@')[0] || 'User'
     const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url // fallback to OAuth avatar if synced
 
-    // Close dropdown when clicking outside
+    // Close dropdown when clicking outside (only bind listener while a menu is open)
     useEffect(() => {
+        if (!isOpen && !isMobileMenuOpen) return
         function handleClickOutside(event: MouseEvent) {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
                 setIsOpen(false)
@@ -29,13 +29,14 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
                 setIsMobileMenuOpen(false)
             }
         }
-        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("mousedown", handleClickOutside)
         return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
-    }, [dropdownRef, mobileMenuRef]);
+            document.removeEventListener("mousedown", handleClickOutside)
+        }
+    }, [isOpen, isMobileMenuOpen])
 
     const handleSignOut = async () => {
+        const supabase = createClient()
         await supabase.auth.signOut()
         router.refresh()
         router.push('/login')
@@ -61,7 +62,7 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
 
                     <Link href="/trips" className="flex items-center gap-2" aria-label="Home">
                         <div className="relative h-12 w-12 overflow-hidden rounded-xl shadow-lg border border-white bg-gradient-to-br from-white via-gray-100 to-gray-200">
-                            <Image src="/LFGPlaces_logo.png" alt="LFG Places Logo" fill className="object-contain" />
+                            <Image src="/LFGPlaces_logo.png" alt="LFG Places Logo" fill sizes="48px" priority className="object-contain" />
                         </div>
                         {/* Title removed as requested */}
                         <span className="hidden md:block text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600">
@@ -80,7 +81,7 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
                         >
                             <div className="relative h-8 w-8 overflow-hidden rounded-full bg-indigo-100 border border-indigo-200">
                                 {avatarUrl ? (
-                                    <Image src={avatarUrl} alt={displayName} fill className="object-cover" />
+                                    <Image src={avatarUrl} alt={displayName} fill sizes="32px" className="object-cover" />
                                 ) : (
                                     <span className="flex h-full w-full items-center justify-center text-sm font-medium text-indigo-600">
                                         {displayName.charAt(0).toUpperCase()}

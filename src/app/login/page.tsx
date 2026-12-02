@@ -14,7 +14,7 @@ function LoginForm() {
             <div className="w-full max-w-md space-y-8">
                 <div className="flex flex-col items-center">
                     <div className="relative h-48 w-48 overflow-hidden rounded-3xl shadow-xl border border-white mb-[25px] bg-gradient-to-br from-white via-gray-100 to-gray-200">
-                        <Image src="/LFGPlaces_logo.png" alt="LFG Places Logo" fill className="object-contain" />
+                        <Image src="/LFGPlaces_logo.png" alt="LFG Places Logo" fill sizes="192px" priority className="object-contain" />
                     </div>
                     <h2 className="text-center text-3xl font-bold tracking-tight text-gray-900">
                         Let&apos;s Find Great Places

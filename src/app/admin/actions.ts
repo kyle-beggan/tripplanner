@@ -1,14 +1,16 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
+import { sendAccountApprovedEmail } from '@/lib/email'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 
 export async function getUsers() {
     const supabase = await createClient()
 
     const { data: profiles, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select('id, email, username, full_name, avatar_url, role, status, created_at')
         .order('created_at', { ascending: false })
 
     if (error) {
@@ -26,24 +28,36 @@ export async function updateUserStatus(userId: string, status: 'approved' | 'rej
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Unauthorized' }
 
-    const { data: adminProfile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
+    const [{ data: adminProfile }, { data: existingProfile, error: existingError }] = await Promise.all([
+        supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .single(),
+        supabase
+            .from('profiles')
+            .select('status, email, first_name, full_name')
+            .eq('id', userId)
+            .single()
+    ])
 
     if (adminProfile?.role !== 'admin') {
         return { error: 'Unauthorized: Admin access required' }
     }
 
-    const updateData: any = { status }
+    if (existingError || !existingProfile) {
+        console.warn('User not found:', userId, existingError)
+        return { error: 'User not found' }
+    }
+
+    const updateData: { status: 'approved' | 'rejected'; role?: 'user' | 'admin' } = { status }
     if (role) updateData.role = role
 
     const { error, data } = await supabase
         .from('profiles')
         .update(updateData)
         .eq('id', userId)
-        .select()
+        .select('id')
 
     if (error) {
         console.error('Database update error:', error)
@@ -55,61 +69,34 @@ export async function updateUserStatus(userId: string, status: 'approved' | 'rej
         return { error: 'User not found or no changes applied' }
     }
 
-    // Send approval email if status changed to approved
-    if (status === 'approved') {
-        const resendApiKey = process.env.RESEND_API_KEY
-        if (resendApiKey) {
-            try {
-                const { Resend } = await import('resend')
-                const { headers } = await import('next/headers')
-                const resend = new Resend(resendApiKey)
+    let emailSent: boolean | undefined
+    let emailError: string | undefined
 
-                // Dynamically determine the base URL
-                let baseUrl = process.env.NEXT_PUBLIC_APP_URL
-                if (!baseUrl) {
-                    const host = (await headers()).get('host')
-                    const protocol = host?.includes('localhost') ? 'http' : 'https'
-                    baseUrl = host ? `${protocol}://${host}` : 'https://lfgplaces.com'
-                }
-
-                const approvedUser = data[0]
-                if (approvedUser.email) {
-                    await resend.emails.send({
-                        from: 'LFG Places <notifications@lfgplaces.com>',
-                        to: approvedUser.email,
-                        subject: 'Your account has been approved!',
-                        html: `
-                            <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px; background-color: #ffffff; color: #1f2937;">
-                                <div style="text-align: center; margin-bottom: 32px;">
-                                    <h1 style="color: #4f46e5; font-size: 28px; font-weight: 800; margin: 0;">LFG Places</h1>
-                                </div>
-                                
-                                <div style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); padding: 32px; border-radius: 16px; color: #ffffff; margin-bottom: 24px;">
-                                    <h2 style="margin: 0; font-size: 22px; font-weight: 700;">Welcome to LFG Places!</h2>
-                                    <p style="margin: 12px 0 0 0; font-size: 16px; opacity: 0.96;">
-                                        Great news! Your account has been approved. You can now log in and start planning your next trip.
-                                    </p>
-                                </div>
-                                
-                                <div style="text-align: center; margin-top: 32px;">
-                                    <a href="${baseUrl}" 
-                                       style="display: inline-block; background-color: #4f46e5; color: #ffffff; padding: 16px 32px; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 16px;">
-                                        Log In Now
-                                    </a>
-                                </div>
-                            </div>
-                        `
-                    })
-                }
-            } catch (err) {
-                console.error('Error sending approval email:', err)
-            }
+    // Send account activation email only when transitioning into approved status
+    if (status === 'approved' && existingProfile.status !== 'approved') {
+        let baseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()
+        if (!baseUrl) {
+            const headerList = await headers()
+            const host = headerList.get('x-forwarded-host') || headerList.get('host')
+            const forwardedProto = headerList.get('x-forwarded-proto')
+            const protocol = forwardedProto || (host?.includes('localhost') ? 'http' : 'https')
+            baseUrl = host ? `${protocol}://${host}` : 'https://lfgplaces.com'
         }
+
+        const emailResult = await sendAccountApprovedEmail({
+            to: existingProfile.email,
+            firstName: existingProfile.first_name,
+            fullName: existingProfile.full_name,
+            appUrl: baseUrl,
+        })
+
+        emailSent = emailResult.sent
+        emailError = emailResult.error
     }
 
     revalidatePath('/admin/users')
     revalidatePath('/admin')
-    return { success: true }
+    return { success: true, emailSent, emailError }
 }
 
 export async function deleteUser(userId: string) {
@@ -138,6 +125,7 @@ export async function deleteUser(userId: string) {
         return { error: error.message }
     }
 
+    revalidatePath('/admin/users')
     revalidatePath('/admin')
     return { success: true }
 }

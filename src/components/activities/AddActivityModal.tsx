@@ -58,7 +58,6 @@ export default function AddActivityModal({
     locationName,
     initialActivityData
 }: AddActivityModalProps) {
-    const supabase = createClient()
     const [internalActivities, setInternalActivities] = useState<Activity[]>([])
     const availableActivities = propActivities || internalActivities
     const router = useRouter()
@@ -112,22 +111,26 @@ export default function AddActivityModal({
         }
     }, [locationName])
 
-    // Fetch activities if not provided
+    // Fetch activities lazily only when modal is open and propActivities was not supplied
     useEffect(() => {
-        if (!propActivities) {
-            const fetchActivities = async () => {
-                const { data, error } = await supabase
-                    .from('activities')
-                    .select('name, requires_gps')
-                    .order('name', { ascending: true })
+        if (!isOpen || propActivities || internalActivities.length > 0) return
+        let cancelled = false
+        const fetchActivities = async () => {
+            const supabase = createClient()
+            const { data, error } = await supabase
+                .from('activities')
+                .select('name, requires_gps')
+                .order('name', { ascending: true })
 
-                if (!error && data) {
-                    setInternalActivities(data)
-                }
+            if (!cancelled && !error && data) {
+                setInternalActivities(data)
             }
-            fetchActivities()
         }
-    }, [propActivities, supabase])
+        fetchActivities()
+        return () => {
+            cancelled = true
+        }
+    }, [isOpen, propActivities, internalActivities.length])
 
     // Sync dates when modal opens or initialDate changes
     useEffect(() => {

@@ -39,7 +39,13 @@ export async function getFeedbackList() {
     const { data: feedback, error } = await supabase
         .from('feedback')
         .select(`
-            *,
+            id,
+            user_id,
+            title,
+            description,
+            type,
+            status,
+            created_at,
             user:profiles!feedback_user_id_fkey(full_name, avatar_url)
         `)
         .order('created_at', { ascending: false })
@@ -49,43 +55,56 @@ export async function getFeedbackList() {
         return []
     }
 
-    return feedback as Feedback[]
+    return feedback as unknown as Feedback[]
 }
 
 export async function getFeedbackDetail(id: string) {
     const supabase = await createClient()
 
-    const { data: feedback, error } = await supabase
-        .from('feedback')
-        .select(`
-            *,
-            user:profiles!feedback_user_id_fkey(full_name, avatar_url)
-        `)
-        .eq('id', id)
-        .single()
+    const [
+        { data: feedback, error },
+        { data: comments, error: commentsError }
+    ] = await Promise.all([
+        supabase
+            .from('feedback')
+            .select(`
+                id,
+                user_id,
+                title,
+                description,
+                type,
+                status,
+                created_at,
+                user:profiles!feedback_user_id_fkey(full_name, avatar_url)
+            `)
+            .eq('id', id)
+            .single(),
+        supabase
+            .from('feedback_comments')
+            .select(`
+                id,
+                feedback_id,
+                user_id,
+                content,
+                created_at,
+                user:profiles!feedback_comments_user_id_fkey(full_name, avatar_url)
+            `)
+            .eq('feedback_id', id)
+            .order('created_at', { ascending: true })
+    ])
 
-    if (error) {
+    if (error || !feedback) {
         console.error('Error fetching feedback detail:', error)
         return null
     }
-
-    // Fetch comments
-    const { data: comments, error: commentsError } = await supabase
-        .from('feedback_comments')
-        .select(`
-            *,
-            user:profiles!feedback_comments_user_id_fkey(full_name, avatar_url)
-        `)
-        .eq('feedback_id', id)
-        .order('created_at', { ascending: true })
 
     if (commentsError) {
         console.error('Error fetching comments:', commentsError)
     }
 
     return {
-        feedback: feedback as Feedback,
-        comments: (comments || []) as FeedbackComment[]
+        feedback: feedback as unknown as Feedback,
+        comments: (comments || []) as unknown as FeedbackComment[]
     }
 }
 
@@ -171,23 +190,23 @@ export async function deleteFeedback(id: string) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Unauthorized' }
 
-    // Fetch feedback to check ownership
-    const { data: feedback, error: fetchError } = await supabase
-        .from('feedback')
-        .select('user_id')
-        .eq('id', id)
-        .single()
+    // Fetch feedback and caller role in parallel
+    const [{ data: feedback, error: fetchError }, { data: profile }] = await Promise.all([
+        supabase
+            .from('feedback')
+            .select('user_id')
+            .eq('id', id)
+            .single(),
+        supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .single()
+    ])
 
     if (fetchError || !feedback) {
         return { error: 'Feedback not found' }
     }
-
-    // Check if user is admin
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
 
     const isAdmin = profile?.role === 'admin'
     const isOwner = feedback.user_id === user.id

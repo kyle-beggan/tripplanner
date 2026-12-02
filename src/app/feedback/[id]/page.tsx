@@ -7,33 +7,26 @@ import { formatDistanceToNow } from 'date-fns'
 import CommentList from './CommentList'
 import CommentForm from './CommentForm'
 import StatusSelect from './StatusSelect'
-import { createClient } from '@/utils/supabase/server'
+import { getUserProfile } from '@/utils/get-user-profile'
 
 interface PageProps {
-    params: {
+    params: Promise<{
         id: string
-    }
+    }>
 }
 
 export default async function FeedbackDetailPage({ params }: PageProps) {
     const { id } = await params
-    const result = await getFeedbackDetail(id)
+    const [result, { profile }] = await Promise.all([
+        getFeedbackDetail(id),
+        getUserProfile()
+    ])
 
     if (!result) {
         notFound()
     }
 
     const { feedback, comments } = result
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    // check if admin
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user?.id)
-        .single()
-
     const isAdmin = profile?.role === 'admin'
 
     const getStatusIcon = (status: string) => {
@@ -107,6 +100,10 @@ export default async function FeedbackDetailPage({ params }: PageProps) {
                                     <img
                                         src={feedback.user.avatar_url}
                                         alt=""
+                                        width={40}
+                                        height={40}
+                                        loading="lazy"
+                                        decoding="async"
                                         className="h-10 w-10 rounded-full bg-gray-100"
                                     />
                                 </>

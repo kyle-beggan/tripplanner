@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Image from 'next/image'
 import { Filter, ImageIcon, Camera } from 'lucide-react'
 
@@ -15,11 +15,19 @@ interface TripPhotosSectionProps {
 
 export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
     const [filter, setFilter] = useState('all')
-    const activities = Array.from(new Set(photos.map(p => p.activityName))).sort()
 
-    const filteredPhotos = filter === 'all'
-        ? photos
-        : photos.filter(p => p.activityName === filter)
+    const activityCounts = useMemo(() => {
+        const counts = new Map<string, number>()
+        for (const p of photos) {
+            counts.set(p.activityName, (counts.get(p.activityName) || 0) + 1)
+        }
+        return Array.from(counts.entries()).sort(([a], [b]) => a.localeCompare(b))
+    }, [photos])
+
+    const filteredPhotos = useMemo(
+        () => (filter === 'all' ? photos : photos.filter(p => p.activityName === filter)),
+        [photos, filter]
+    )
 
     return (
         <div className="space-y-6">
@@ -34,9 +42,9 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
                     className="block w-full sm:w-72 rounded-xl border-gray-200 text-sm font-medium focus:border-indigo-500 focus:ring-indigo-500 bg-gray-50/50 transition-all cursor-pointer"
                 >
                     <option value="all">All Trip Photos ({photos.length})</option>
-                    {activities.map(act => (
+                    {activityCounts.map(([act, count]) => (
                         <option key={act} value={act}>
-                            {act} ({photos.filter(p => p.activityName === act).length})
+                            {act} ({count})
                         </option>
                     ))}
                 </select>
@@ -45,12 +53,12 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
             {filteredPhotos.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
                     {filteredPhotos.map((photo, idx) => (
-                        <div key={idx} className="group relative aspect-square rounded-2xl overflow-hidden bg-gray-100 shadow-sm ring-1 ring-black/5 hover:shadow-xl transition-all duration-300">
+                        <div key={`${photo.url}-${idx}`} className="group relative aspect-square rounded-2xl overflow-hidden bg-gray-100 shadow-sm ring-1 ring-black/5 hover:shadow-xl transition-all duration-300">
                             <Image
                                 src={photo.url}
                                 alt={photo.activityName}
                                 fill
-                                sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 20vw"
+                                sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, (max-width: 1280px) 20vw, 17vw"
                                 className="object-cover transition-transform group-hover:scale-110 duration-500"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-4">

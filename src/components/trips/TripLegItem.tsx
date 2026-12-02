@@ -1,14 +1,14 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, BedDouble, Plus, MapPin, Search, List, Home, Tent, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2 } from 'lucide-react'
+import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2 } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO, isAfter } from 'date-fns'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import LodgingCard from '@/components/trips/LodgingCard'
 
-const TripActivityCard = dynamic(() => import('@/components/trips/TripActivityCard'), { ssr: false })
-const LodgingCard = dynamic(() => import('@/components/trips/LodgingCard'), { ssr: false })
+const LodgingMap = dynamic(() => import('@/components/trips/LodgingMap'), { ssr: false })
 const LodgingSearchModal = dynamic(() => import('@/components/trips/LodgingSearchModal'), { ssr: false })
 const AddActivityModal = dynamic(() => import('@/components/activities/AddActivityModal'), { ssr: false })
 const ActivityDetailsModal = dynamic(() => import('@/components/activities/ActivityDetailsModal'), { ssr: false })
@@ -48,6 +48,8 @@ interface Lodging {
     total_bedrooms?: number
     available_bedrooms?: number
     guest_ids?: string[]
+    lat?: number
+    lng?: number
 }
 
 interface TripLeg {
@@ -71,6 +73,7 @@ interface TripLegItemProps {
     participants?: any[]
     dataTimestamp?: number
     isUserGoing: boolean
+    googleMapsApiKey?: string
 }
 
 import { toggleActivityParticipation, removeActivityFromLegSchedule } from '@/app/trips/actions'
@@ -86,7 +89,8 @@ export default function TripLegItem({
     userId,
     participants,
     dataTimestamp,
-    isUserGoing
+    isUserGoing,
+    googleMapsApiKey
 }: TripLegItemProps) {
     const router = useRouter()
     const [loadingActivity, setLoadingActivity] = useState<{ dayIdx: number, actIdx: number } | null>(null)
@@ -117,15 +121,14 @@ export default function TripLegItem({
 
     // Auto-scroll to today
     useEffect(() => {
-        if (isOpen) {
-            const todayStr = format(new Date(), 'yyyy-MM-dd')
-            const element = document.getElementById(`day-${todayStr}`)
-            if (element) {
-                setTimeout(() => {
-                    element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                }, 500) // Small delay to ensure render
-            }
-        }
+        if (!isOpen) return
+        const todayStr = format(new Date(), 'yyyy-MM-dd')
+        const element = document.getElementById(`day-${todayStr}`)
+        if (!element) return
+        const timer = setTimeout(() => {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }, 500)
+        return () => clearTimeout(timer)
     }, [isOpen])
 
     // Clear optimistic state when server data updates
@@ -133,8 +136,9 @@ export default function TripLegItem({
         setOptimisticParticipants({})
     }, [dataTimestamp])
 
-    // Listen for walkthrough tab switching
+    // Listen for walkthrough tab switching (only legIndex 0 has walkthrough tab IDs)
     useEffect(() => {
+        if (legIndex !== 0) return
         const handleShowLodging = () => setActiveTab('lodging')
         const handleShowSchedule = () => {
             setActiveTab('schedule')
@@ -146,7 +150,7 @@ export default function TripLegItem({
             window.removeEventListener('walkthrough-show-lodging', handleShowLodging)
             window.removeEventListener('walkthrough-show-schedule', handleShowSchedule)
         }
-    }, [])
+    }, [legIndex])
 
     const [activityToDelete, setActivityToDelete] = useState<{ date: string, index: number, description: string } | null>(null)
     const [isDeletingActivity, setIsDeletingActivity] = useState(false)
@@ -154,6 +158,36 @@ export default function TripLegItem({
     const [editingActivity, setEditingActivity] = useState<{ date: string, index?: number, data: ScheduledActivity } | null>(null)
     const [viewingActivity, setViewingActivity] = useState<{ dayDate: string, index: number, data: ScheduledActivity } | null>(null)
     const isAdminOrOwner = isEditable // matches the logic in page.tsx where isEditable = isOwner || isAdmin
+
+    const participantMap = useMemo(() => {
+        const map = new Map<string, any>()
+        for (const p of participants || []) {
+            if (p.user_id) map.set(p.user_id, p)
+        }
+        return map
+    }, [participants])
+
+    const availableActivitiesList = useMemo(
+        () => Array.from(activityMap.values()),
+        [activityMap]
+    )
+
+    const initialActivityData = useMemo(
+        () =>
+            editingActivity
+                ? {
+                    index: editingActivity.index,
+                    time: editingActivity.data.time,
+                    description: editingActivity.data.description,
+                    estimated_cost: editingActivity.data.estimated_cost,
+                    venmo_link: editingActivity.data.venmo_link,
+                    location_name: editingActivity.data.location_name
+                }
+                : null,
+        [editingActivity]
+    )
+
+    const todayStr = format(new Date(), 'yyyy-MM-dd')
 
     const fullSchedule = useMemo(() => {
         if (!leg.start_date || !leg.end_date) return leg.schedule || []
@@ -164,12 +198,15 @@ export default function TripLegItem({
 
             if (isAfter(start, end)) return leg.schedule || []
 
-            const days = eachDayOfInterval({ start, end })
-            const dayStrings = days.map(d => format(d, 'yyyy-MM-dd'))
+            const scheduleByDate = new Map<string, DailySchedule>()
+            for (const s of leg.schedule || []) {
+                scheduleByDate.set(s.date.split('T')[0], s)
+            }
 
-            return dayStrings.map(date => {
-                const existing = leg.schedule?.find(s => s.date.split('T')[0] === date)
-                return existing || { date, activities: [] }
+            const days = eachDayOfInterval({ start, end })
+            return days.map(d => {
+                const date = format(d, 'yyyy-MM-dd')
+                return scheduleByDate.get(date) || { date, activities: [] }
             })
         } catch (e) {
             console.error('Error generating full schedule:', e)
@@ -360,7 +397,7 @@ export default function TripLegItem({
                                 ) : (
                                     fullSchedule.length > 0 ? (
                                     fullSchedule.map((day, dIdx) => {
-                                        const isToday = day.date.split('T')[0] === format(new Date(), 'yyyy-MM-dd')
+                                        const isToday = day.date.split('T')[0] === todayStr
                                         return (
                                             <div key={dIdx} id={`day-${day.date.split('T')[0]}`} className="space-y-4">
                                                 <div className="flex items-center">
@@ -508,17 +545,30 @@ export default function TripLegItem({
                                                                                     <div className="flex items-center gap-2">
                                                                                         <div className="flex -space-x-2">
                                                                                             {currentParticipants.slice(0, 3).map((pId) => {
-                                                                                                const p = participants.find(part => part.user_id === pId)
+                                                                                                const p = participantMap.get(pId)
                                                                                                 if (!p) return null
-                                                                                                return (
+                                                                                                const displayName = p.profile?.full_name || p.profile?.username || 'Guest'
+                                                                                                return p.profile?.avatar_url ? (
                                                                                                     // eslint-disable-next-line @next/next/no-img-element
                                                                                                     <img
                                                                                                         key={pId}
-                                                                                                        src={p.profile?.avatar_url || `https://ui-avatars.com/api/?name=${p.profile?.full_name}&background=random`}
-                                                                                                        alt={p.profile?.full_name}
-                                                                                                        title={p.profile?.full_name}
-                                                                                                        className="h-6 w-6 rounded-full ring-2 ring-white"
+                                                                                                        src={p.profile.avatar_url}
+                                                                                                        alt={displayName}
+                                                                                                        title={displayName}
+                                                                                                        width={24}
+                                                                                                        height={24}
+                                                                                                        loading="lazy"
+                                                                                                        decoding="async"
+                                                                                                        className="h-6 w-6 rounded-full object-cover ring-2 ring-white"
                                                                                                     />
+                                                                                                ) : (
+                                                                                                    <div
+                                                                                                        key={pId}
+                                                                                                        title={displayName}
+                                                                                                        className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 ring-2 ring-white flex items-center justify-center text-[10px] font-bold"
+                                                                                                    >
+                                                                                                        {displayName.charAt(0).toUpperCase()}
+                                                                                                    </div>
                                                                                                 )
                                                                                             })}
                                                                                             {currentParticipants.length > 3 && (
@@ -703,39 +753,36 @@ export default function TripLegItem({
                             </div>
                         )}
 
-                        <AddActivityModal
-                            isOpen={activitySearchOpen}
-                            onClose={() => {
-                                setActivitySearchOpen(false)
-                                setEditingActivity(null)
-                            }}
-                            tripId={tripId}
-                            legIndex={legIndex}
-                            startDate={leg.start_date}
-                            endDate={leg.end_date}
-                            locationName={leg.name}
-                            availableActivities={Array.from(activityMap.values())}
-                            initialDate={modalInitialDate || leg.start_date}
-                            initialActivityData={editingActivity ? {
-                                index: editingActivity.index,
-                                time: editingActivity.data.time,
-                                description: editingActivity.data.description,
-                                estimated_cost: editingActivity.data.estimated_cost,
-                                venmo_link: editingActivity.data.venmo_link,
-                                location_name: editingActivity.data.location_name
-                            } : null}
-                        />
+                        {activitySearchOpen && (
+                            <AddActivityModal
+                                isOpen={activitySearchOpen}
+                                onClose={() => {
+                                    setActivitySearchOpen(false)
+                                    setEditingActivity(null)
+                                }}
+                                tripId={tripId}
+                                legIndex={legIndex}
+                                startDate={leg.start_date}
+                                endDate={leg.end_date}
+                                locationName={leg.name}
+                                availableActivities={availableActivitiesList}
+                                initialDate={modalInitialDate || leg.start_date}
+                                initialActivityData={initialActivityData}
+                            />
+                        )}
 
-                        <ConfirmationModal
-                            isOpen={!!activityToDelete}
-                            onClose={() => setActivityToDelete(null)}
-                            onConfirm={handleConfirmDeleteActivity}
-                            title="Remove Activity"
-                            message={`Are you sure you want to remove "${activityToDelete?.description}" from the schedule?`}
-                            confirmLabel="Remove"
-                            isDestructive={true}
-                            isLoading={isDeletingActivity}
-                        />
+                        {!!activityToDelete && (
+                            <ConfirmationModal
+                                isOpen={!!activityToDelete}
+                                onClose={() => setActivityToDelete(null)}
+                                onConfirm={handleConfirmDeleteActivity}
+                                title="Remove Activity"
+                                message={`Are you sure you want to remove "${activityToDelete?.description}" from the schedule?`}
+                                confirmLabel="Remove"
+                                isDestructive={true}
+                                isLoading={isDeletingActivity}
+                            />
+                        )}
 
                         {viewingActivity && (() => {
                             const day = fullSchedule.find(d => d.date === viewingActivity.dayDate)
@@ -778,20 +825,28 @@ export default function TripLegItem({
                                 </div>
 
                                 {leg.lodging && leg.lodging.length > 0 ? (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {leg.lodging.map((l) => (
-                                            <LodgingCard
-                                                key={l.id}
-                                                lodging={l}
-                                                tripId={tripId}
-                                                legIndex={legIndex}
-                                                isEditable={isEditable}
-                                                canManageBooking={canManageBooking}
-                                                currentUserId={userId}
-                                                participants={participants}
-                                                onUpdate={() => router.refresh()}
-                                            />
-                                        ))}
+                                    <div className="space-y-6">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {leg.lodging.map((l) => (
+                                                <LodgingCard
+                                                    key={l.id}
+                                                    lodging={l}
+                                                    tripId={tripId}
+                                                    legIndex={legIndex}
+                                                    isEditable={isEditable}
+                                                    canManageBooking={canManageBooking}
+                                                    currentUserId={userId}
+                                                    participants={participants}
+                                                    onUpdate={() => router.refresh()}
+                                                />
+                                            ))}
+                                        </div>
+
+                                        <LodgingMap
+                                            lodging={leg.lodging}
+                                            locationName={leg.name}
+                                            apiKey={googleMapsApiKey}
+                                        />
                                     </div>
                                 ) : (
                                     <div className="bg-gray-50 rounded-lg p-8 text-center border border-dashed border-gray-200">
@@ -806,16 +861,18 @@ export default function TripLegItem({
                                     </div>
                                 )}
 
-                                <LodgingSearchModal
-                                    isOpen={searchModalOpen}
-                                    onClose={() => setSearchModalOpen(false)}
-                                    locationName={leg.name}
-                                    tripId={tripId}
-                                    legIndex={legIndex}
-                                    initialStartDate={leg.start_date}
-                                    initialEndDate={leg.end_date}
-                                    onAdd={() => router.refresh()}
-                                />
+                                {searchModalOpen && (
+                                    <LodgingSearchModal
+                                        isOpen={searchModalOpen}
+                                        onClose={() => setSearchModalOpen(false)}
+                                        locationName={leg.name}
+                                        tripId={tripId}
+                                        legIndex={legIndex}
+                                        initialStartDate={leg.start_date}
+                                        initialEndDate={leg.end_date}
+                                        onAdd={() => router.refresh()}
+                                    />
+                                )}
                             </div>
                         )}
 

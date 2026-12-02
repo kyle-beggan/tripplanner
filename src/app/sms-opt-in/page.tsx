@@ -8,33 +8,36 @@ import { toast } from 'sonner'
 import { Loader2, CheckCircle2 } from 'lucide-react'
 
 export default function SMSOptInPage() {
-    const supabase = createClient()
     const router = useRouter()
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [user, setUser] = useState<any>(null)
-    const [profile, setProfile] = useState<any>(null)
     const [agreed, setAgreed] = useState(false)
 
     useEffect(() => {
+        let cancelled = false
         async function loadUser() {
+            const supabase = createClient()
             const { data: { user } } = await supabase.auth.getUser()
+            if (cancelled) return
             setUser(user)
             if (user) {
                 const { data: profile } = await supabase
                     .from('profiles')
-                    .select('*')
+                    .select('text_opt_in')
                     .eq('id', user.id)
                     .single()
-                setProfile(profile)
-                if (profile?.text_opt_in) {
+                if (!cancelled && profile?.text_opt_in) {
                     setAgreed(true)
                 }
             }
-            setLoading(false)
+            if (!cancelled) setLoading(false)
         }
         loadUser()
-    }, [supabase])
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     const handleConfirm = async () => {
         if (!user) {
@@ -48,6 +51,7 @@ export default function SMSOptInPage() {
         }
 
         setSaving(true)
+        const supabase = createClient()
         const { error } = await supabase
             .from('profiles')
             .update({ text_opt_in: true })

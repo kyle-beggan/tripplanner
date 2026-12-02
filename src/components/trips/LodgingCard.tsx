@@ -1,7 +1,7 @@
 'use client'
 
-import { MapPin, Globe, ExternalLink, Trash2, Check, Home, Star, Pencil, BedDouble, Users } from 'lucide-react'
-import { useState } from 'react'
+import { MapPin, Globe, Trash2, Check, Home, Star, Pencil, BedDouble, Users } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { toggleLodgingBookingStatus, removeLodgingFromLeg, joinLodging, leaveLodging } from '@/app/trips/actions'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
@@ -119,6 +119,15 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
 
     const isHost = currentUserId === lodging.host_id
     const isGuest = lodging.guest_ids?.includes(currentUserId || '')
+
+    const participantById = useMemo(() => {
+        const map = new Map<string, any>()
+        for (const part of participants || []) {
+            const key = part.user_id || part.id
+            if (key) map.set(key, part)
+        }
+        return map
+    }, [participants])
 
     return (
         <div className={`
@@ -256,7 +265,7 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                         {lodging.guest_ids?.map(id => {
-                            const p = participants?.find(part => (part.user_id || part.id) === id)
+                            const p = participantById.get(id)
                             const name = p?.profile?.full_name || p?.profile?.first_name || 'Guest'
                             const isMe = id === currentUserId
                             return (
@@ -334,25 +343,29 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
                 )
             }
 
-            <ConfirmationModal
-                isOpen={showDeleteModal}
-                onClose={() => setShowDeleteModal(false)}
-                onConfirm={handleConfirmRemove}
-                title="Remove Lodging"
-                message={`Are you sure you want to remove ${lodging.name} from the lodging options?`}
-                confirmLabel="Remove"
-                isDestructive={true}
-                isLoading={isUpdating}
-            />
+            {showDeleteModal && (
+                <ConfirmationModal
+                    isOpen={showDeleteModal}
+                    onClose={() => setShowDeleteModal(false)}
+                    onConfirm={handleConfirmRemove}
+                    title="Remove Lodging"
+                    message={`Are you sure you want to remove ${lodging.name} from the lodging options?`}
+                    confirmLabel="Remove"
+                    isDestructive={true}
+                    isLoading={isUpdating}
+                />
+            )}
 
-            <LodgingEditModal
-                isOpen={showEditModal}
-                onClose={() => setShowEditModal(false)}
-                lodging={lodging}
-                tripId={tripId}
-                legIndex={legIndex}
-                onUpdate={onUpdate}
-            />
+            {showEditModal && (
+                <LodgingEditModal
+                    isOpen={showEditModal}
+                    onClose={() => setShowEditModal(false)}
+                    lodging={lodging}
+                    tripId={tripId}
+                    legIndex={legIndex}
+                    onUpdate={onUpdate}
+                />
+            )}
         </div >
     )
 }

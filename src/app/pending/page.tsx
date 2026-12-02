@@ -18,7 +18,7 @@ export default function PendingPage() {
             <h1 className="text-4xl font-bold text-gray-900 mb-4">Account Pending</h1>
             <p className="text-lg text-gray-600 mb-8 max-w-md">
                 Your account has been created and is currently awaiting administrator approval.
-                You will be able to access the application once an admin reviews your request.
+                You will receive an email once your account is active.
             </p>
             <button
                 onClick={handleSignOut}

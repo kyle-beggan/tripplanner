@@ -4,7 +4,6 @@ import './globals.css'
 import { getUserProfile } from '@/utils/get-user-profile'
 import TopNav from '@/components/layout/TopNav'
 import Sidebar from '@/components/layout/Sidebar'
-import { ThemeProvider } from '@/components/ThemeProvider'
 import { Toaster } from 'sonner'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -33,21 +32,35 @@ export default async function RootLayout({
     // but for now we'll conditionally render the chrome
     const showChrome = !!user
 
+    const navUser = user
+        ? {
+            email: user.email,
+            user_metadata: { avatar_url: user.user_metadata?.avatar_url }
+        }
+        : null
+
+    const navProfile = profile
+        ? {
+            full_name: profile.full_name,
+            username: profile.username,
+            avatar_url: profile.avatar_url,
+            role: profile.role
+        }
+        : null
+
     return (
-        <html lang="en" className="h-full bg-gray-50" suppressHydrationWarning>
+        <html lang="en" className="h-full bg-gray-50">
             <body className={`${inter.className} h-full`}>
-                <ThemeProvider attribute="class" forcedTheme="light" enableSystem={false} disableTransitionOnChange>
-                    {showChrome && <TopNav user={user} profile={profile} />}
+                {showChrome && <TopNav user={navUser} profile={navProfile} />}
 
-                    <div className="flex h-full">
-                        {showChrome && <Sidebar isAdmin={profile?.role === 'admin'} />}
+                <div className="flex h-full">
+                    {showChrome && <Sidebar isAdmin={profile?.role === 'admin'} />}
 
-                        <main className={`flex-1 ${showChrome ? 'lg:pl-64 pt-16' : ''} h-full overflow-auto bg-gray-50 transition-colors`}>
-                            {children}
-                        </main>
-                    </div>
-                    <Toaster position="top-center" richColors />
-                </ThemeProvider>
+                    <main className={`flex-1 ${showChrome ? 'lg:pl-64 pt-16' : ''} h-full overflow-auto bg-gray-50 transition-colors`}>
+                        {children}
+                    </main>
+                </div>
+                <Toaster position="top-center" richColors />
             </body>
         </html>
     )
