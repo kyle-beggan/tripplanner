@@ -16,9 +16,9 @@ export default function TermsAndConditionsPage() {
                     You agree to use this application only for lawful purposes and in a way that does not infringe the rights of, restrict or inhibit anyone else&apos;s use and enjoyment of the application.
                 </p>
                 
-                <h2 className="text-xl font-semibold text-gray-900 mt-6 border-b border-gray-50 pb-2">2. Content</h2>
+                <h2 className="text-xl font-semibold text-gray-900 mt-6 border-b border-gray-50 pb-2">2. Content &amp; Community Standards</h2>
                 <p className="text-gray-600">
-                    The content of the pages of this application is for your general information and use only. It is subject to change without notice.
+                    The content of the pages of this application is for your general information and use only. LFG Places maintains a zero-tolerance policy for objectionable content, harassment, or abusive behavior. Users who post inappropriate photos, comments, or trip content may have their content removed and accounts suspended or deleted.
                 </p>
                 
                 <h2 className="text-xl font-semibold text-gray-900 mt-6 border-b border-gray-50 pb-2">3. SMS Communications</h2>

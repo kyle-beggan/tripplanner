@@ -14,7 +14,8 @@ import {
     Check,
     ExternalLink,
     DollarSign,
-    MessageSquare
+    MessageSquare,
+    Pencil
 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { toast } from 'sonner'
@@ -53,6 +54,7 @@ interface ActivityDetailsModalProps {
     userId?: string
     isUserGoing: boolean
     isAdminOrOwner: boolean
+    onEdit?: () => void
 }
 
 export default function ActivityDetailsModal({
@@ -66,7 +68,8 @@ export default function ActivityDetailsModal({
     participants,
     userId,
     isUserGoing,
-    isAdminOrOwner
+    isAdminOrOwner,
+    onEdit
 }: ActivityDetailsModalProps) {
     const [activeTab, setActiveTab] = useState<'details' | 'photos' | 'who'>('details')
     const [uploading, setUploading] = useState(false)
@@ -160,6 +163,7 @@ export default function ActivityDetailsModal({
     }
 
     const isParticipating = userId && activity.participants?.includes(userId)
+    const canEdit = Boolean(onEdit && (isAdminOrOwner || (userId && activity.creator_id === userId)))
 
     const formatTime = (timeStr: string) => {
         const [h, m] = timeStr.split(':')
@@ -436,8 +440,19 @@ export default function ActivityDetailsModal({
                 </div>
 
                 {/* Footer */}
-                <div className="px-6 py-4 bg-gray-50/80 border-t border-gray-100 flex justify-end">
+                <div className="px-6 py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3">
+                    {canEdit ? (
+                        <button
+                            type="button"
+                            onClick={onEdit}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-[11px] sm:text-sm font-bold hover:bg-indigo-100 transition-colors shadow-sm"
+                        >
+                            <Pencil className="w-4 h-4" />
+                            Edit Activity
+                        </button>
+                    ) : <div />}
                     <button
+                        type="button"
                         onClick={onClose}
                         className="px-6 py-2 bg-white text-gray-700 border border-gray-200 rounded-xl text-[11px] sm:text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
                     >

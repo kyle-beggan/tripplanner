@@ -247,12 +247,14 @@ export default function AddActivityModal({
         setIsSubmitting(true)
         try {
             if (initialActivityData && typeof initialActivityData.index === 'number') {
+                const originalDate = initialDate ? initialDate.split('T')[0] : date
                 const result = await updateActivityInLegSchedule(
                     tripId,
                     legIndex,
-                    date,
+                    originalDate,
                     initialActivityData.index,
                     {
+                        date,
                         time,
                         description: title,
                         estimatedCost: cost,

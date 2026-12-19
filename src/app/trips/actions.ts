@@ -883,6 +883,7 @@ export async function updateActivityInLegSchedule(
     date: string,
     activityIndex: number,
     updatedData: {
+        date?: string,
         time: string,
         description: string,
         estimatedCost?: number,
@@ -903,7 +904,12 @@ export async function updateActivityInLegSchedule(
 
     if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found' }
 
-    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date.split('T')[0])
+    const originalDateStr = date.split('T')[0]
+    const matchingDays = leg.schedule.filter((d: any) => d.date.split('T')[0] === originalDateStr)
+    const daySchedule =
+        matchingDays.find((d: any) => Array.isArray(d.activities) && activityIndex >= 0 && activityIndex < d.activities.length) ||
+        matchingDays[0]
+
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
     sortActivitiesByTime(daySchedule.activities)
@@ -920,16 +926,34 @@ export async function updateActivityInLegSchedule(
     }
 
     const timeChanged = activity.time !== updatedData.time
+    const newDateStr = updatedData.date ? updatedData.date.split('T')[0] : originalDateStr
+    const dateChanged = Boolean(newDateStr && newDateStr !== originalDateStr)
 
-    // Update the activity
+    // Update the activity fields
     activity.time = updatedData.time
     activity.description = updatedData.description
     activity.estimated_cost = updatedData.estimatedCost
     activity.location_name = updatedData.locationName
     activity.venmo_link = updatedData.venmoLink
 
-    // Re-sort activities only if time changed
-    if (timeChanged) {
+    if (dateChanged) {
+        // Move activity from original day to the new day
+        daySchedule.activities.splice(activityIndex, 1)
+
+        let targetDaySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === newDateStr)
+        if (!targetDaySchedule) {
+            targetDaySchedule = {
+                date: newDateStr,
+                activities: []
+            }
+            leg.schedule.push(targetDaySchedule)
+            leg.schedule.sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)))
+        }
+        if (!targetDaySchedule.activities) targetDaySchedule.activities = []
+        targetDaySchedule.activities.push(activity)
+        sortActivitiesByTime(targetDaySchedule.activities)
+    } else if (timeChanged) {
+        // Re-sort activities only if time changed
         sortActivitiesByTime(daySchedule.activities)
     }
 
@@ -969,7 +993,8 @@ export async function addActivityPhotos(
     const leg = locations[legIndex]
     if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found' }
 
-    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date)
+    const dateKey = date.split('T')[0]
+    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === dateKey)
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
     sortActivitiesByTime(daySchedule.activities)
@@ -1024,7 +1049,8 @@ export async function removeActivityPhoto(
     const leg = locations[legIndex]
     if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found' }
 
-    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === date)
+    const dateKey = date.split('T')[0]
+    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === dateKey)
     if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found' }
 
     sortActivitiesByTime(daySchedule.activities)

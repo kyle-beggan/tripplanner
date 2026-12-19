@@ -4,11 +4,9 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { headers } from 'next/headers'
 
-export async function login(provider: 'google' | 'facebook') {
+export async function login(provider: 'google' | 'facebook' | 'apple') {
     const supabase = await createClient()
     const redirectUrl = await getURL('/auth/callback')
-    // console.log('--- DEBUG START ---')
-    // console.log('Generated Redirect URL:', redirectUrl)
 
     const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
@@ -16,11 +14,6 @@ export async function login(provider: 'google' | 'facebook') {
             redirectTo: redirectUrl,
         },
     })
-
-    // if (data?.url) {
-    //      console.log('Supabase OAuth URL:', data.url)
-    //      console.log('--- DEBUG END ---')
-    // }
 
     if (error) {
         console.error('Login error:', error)
@@ -30,6 +23,20 @@ export async function login(provider: 'google' | 'facebook') {
     if (data.url) {
         redirect(data.url)
     }
+}
+
+export async function loginWithEmail(email: string, password: string) {
+    const supabase = await createClient()
+    const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+    })
+
+    if (error) {
+        return { error: error.message || 'Invalid email or password.' }
+    }
+
+    return { success: true }
 }
 
 const getURL = async (path: string = '') => {

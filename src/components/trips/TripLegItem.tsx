@@ -200,7 +200,11 @@ export default function TripLegItem({
 
             const scheduleByDate = new Map<string, DailySchedule>()
             for (const s of leg.schedule || []) {
-                scheduleByDate.set(s.date.split('T')[0], s)
+                const key = s.date.split('T')[0]
+                const existing = scheduleByDate.get(key)
+                if (!existing || (existing.activities.length === 0 && s.activities.length > 0)) {
+                    scheduleByDate.set(key, s)
+                }
             }
 
             const days = eachDayOfInterval({ start, end })
@@ -785,7 +789,7 @@ export default function TripLegItem({
                         )}
 
                         {viewingActivity && (() => {
-                            const day = fullSchedule.find(d => d.date === viewingActivity.dayDate)
+                            const day = fullSchedule.find(d => d.date.split('T')[0] === viewingActivity.dayDate.split('T')[0])
                             const liveActivity = day?.activities[viewingActivity.index]
                             if (!liveActivity) return null
 
@@ -802,6 +806,10 @@ export default function TripLegItem({
                                     userId={userId}
                                     isUserGoing={isUserGoing}
                                     isAdminOrOwner={isAdminOrOwner}
+                                    onEdit={() => {
+                                        setViewingActivity(null)
+                                        handleEditActivity(viewingActivity.dayDate, viewingActivity.index, liveActivity)
+                                    }}
                                 />
                             )
                         })()}

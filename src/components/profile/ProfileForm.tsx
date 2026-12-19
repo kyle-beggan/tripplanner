@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
 import AvatarUpload from './AvatarUpload'
-import { Loader2, Save, CheckCircle2 } from 'lucide-react'
+import ConfirmationModal from '@/components/ui/ConfirmationModal'
+import { Loader2, Save, CheckCircle2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatPhoneNumber } from '@/utils/format'
 import Link from 'next/link'
@@ -14,6 +15,28 @@ export default function ProfileForm({ user, profile }: { user: any, profile: any
     const router = useRouter()
     const [loading, setLoading] = useState(false)
     const [message, setMessage] = useState<string | null>(null)
+    const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false)
+    const [deletingAccount, setDeletingAccount] = useState(false)
+
+    const handleDeleteAccount = async () => {
+        setDeletingAccount(true)
+        try {
+            const res = await fetch('/api/account/delete', { method: 'DELETE' })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                toast.error(data.error || 'Failed to delete account.')
+                return
+            }
+            await supabase.auth.signOut().catch(() => {})
+            toast.success('Your account has been permanently deleted.')
+            window.location.href = '/login'
+        } catch {
+            toast.error('An error occurred while deleting your account.')
+        } finally {
+            setDeletingAccount(false)
+            setShowDeleteAccountModal(false)
+        }
+    }
 
     const [firstName, setFirstName] = useState(profile?.first_name || '')
     const [lastName, setLastName] = useState(profile?.last_name || '')
@@ -237,7 +260,37 @@ export default function ProfileForm({ user, profile }: { user: any, profile: any
                         {loading ? 'Saving...' : 'Save Profile'}
                     </button>
                 </div>
-            </form >
-        </div >
+            </form>
+
+            {/* Danger Zone: Self-Service Account Deletion (App Store Guideline 5.1.1(v) & Play Store) */}
+            <div className="pt-6 border-t border-gray-200">
+                <h3 className="text-sm font-semibold text-red-600">Danger Zone</h3>
+                <p className="mt-1 text-xs text-gray-500">
+                    Permanently delete your LFG Places account, profile, and trip memberships. This action cannot be undone.
+                </p>
+                <button
+                    type="button"
+                    onClick={() => setShowDeleteAccountModal(true)}
+                    disabled={deletingAccount}
+                    className="mt-3 inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-semibold text-red-600 shadow-sm ring-1 ring-inset ring-red-300 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {deletingAccount ? 'Deleting Account...' : 'Delete Account'}
+                </button>
+            </div>
+
+            {showDeleteAccountModal && (
+                <ConfirmationModal
+                    isOpen={showDeleteAccountModal}
+                    onClose={() => setShowDeleteAccountModal(false)}
+                    onConfirm={handleDeleteAccount}
+                    title="Delete Account"
+                    message="Are you sure you want to permanently delete your account and personal data? This cannot be undone."
+                    confirmLabel="Delete My Account"
+                    isDestructive={true}
+                    isLoading={deletingAccount}
+                />
+            )}
+        </div>
     )
 }

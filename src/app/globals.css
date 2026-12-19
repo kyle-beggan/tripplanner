@@ -76,6 +76,9 @@
 
     body {
         @apply bg-background text-foreground;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior-y: none;
+        padding-bottom: env(safe-area-inset-bottom);
     }
 
     input[type='text'],

@@ -1,13 +1,85 @@
 'use client'
 
-import { login } from './actions'
+import { login, loginWithEmail } from './actions'
 import Image from 'next/image'
-import { Suspense } from 'react'
+import Link from 'next/link'
+import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { toast } from 'sonner'
+import { createClient } from '@/utils/supabase/client'
+import { getNativePlatform, isNativeApp, nativeSocialLogin } from '@/lib/native'
 
 function LoginForm() {
     const searchParams = useSearchParams()
     const message = searchParams.get('message')
+
+    const [signingInProvider, setSigningInProvider] = useState<string | null>(null)
+    const [showEmailLogin, setShowEmailLogin] = useState(false)
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+
+    const handleSocialSignIn = async (provider: 'google' | 'apple' | 'facebook') => {
+        setSigningInProvider(provider)
+        try {
+            // Inside Capacitor iOS/Android WebView, use native OS sign-in to avoid Google's disallowed_useragent block
+            if (
+                isNativeApp() &&
+                (provider === 'google' || (provider === 'apple' && getNativePlatform() === 'ios'))
+            ) {
+                const { idToken, fullName } = await nativeSocialLogin(provider)
+                const supabase = createClient()
+                const { data, error } = await supabase.auth.signInWithIdToken({
+                    provider,
+                    token: idToken,
+                })
+
+                if (error) {
+                    toast.error(error.message || 'Sign-in failed. Please try again.')
+                    return
+                }
+
+                // Apple only sends the user's name on first sign-in — persist it if provided
+                if (fullName && data.user?.id) {
+                    await supabase
+                        .from('profiles')
+                        .update({ full_name: fullName })
+                        .eq('id', data.user.id)
+                        .is('full_name', null)
+                }
+
+                window.location.href = '/trips'
+                return
+            }
+
+            await login(provider)
+        } catch (err) {
+            const errMsg = err instanceof Error ? err.message : 'Sign-in cancelled or failed'
+            if (!errMsg.toLowerCase().includes('cancel')) {
+                toast.error(errMsg)
+            }
+        } finally {
+            setSigningInProvider(null)
+        }
+    }
+
+    const handleEmailSignIn = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!email.trim() || !password) return
+
+        setSigningInProvider('email')
+        try {
+            const result = await loginWithEmail(email, password)
+            if (result.error) {
+                toast.error(result.error)
+            } else {
+                window.location.href = '/trips'
+            }
+        } catch {
+            toast.error('Sign-in failed. Please try again.')
+        } finally {
+            setSigningInProvider(null)
+        }
+    }
 
     return (
         <div className="flex min-h-screen flex-col items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gray-50">
@@ -37,11 +109,13 @@ function LoginForm() {
                     </div>
                 )}
 
-                <div className="mt-8 space-y-6">
-                    <div className="space-y-4">
+                <div className="mt-8 space-y-5">
+                    <div className="space-y-3">
                         <button
-                            onClick={() => login('google')}
-                            className="flex w-full items-center justify-center gap-3 rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4285F4]"
+                            type="button"
+                            onClick={() => handleSocialSignIn('google')}
+                            disabled={signingInProvider !== null}
+                            className="flex w-full items-center justify-center gap-3 rounded-md bg-white px-3 py-2.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4285F4]"
                         >
                             <svg className="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24">
                                 <path
@@ -61,19 +135,94 @@ function LoginForm() {
                                     fill="#34a853"
                                 />
                             </svg>
-                            Sign in with Google
+                            {signingInProvider === 'google' ? 'Signing in...' : 'Sign in with Google'}
                         </button>
 
                         <button
-                            onClick={() => login('facebook')}
-                            className="flex w-full items-center justify-center gap-3 rounded-md bg-[#1877F2] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#1864D0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2]"
+                            type="button"
+                            onClick={() => handleSocialSignIn('apple')}
+                            disabled={signingInProvider !== null}
+                            className="flex w-full items-center justify-center gap-3 rounded-md bg-black px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-neutral-900 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
                         >
-                            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+                            <svg className="h-5 w-5" fill="currentColor" aria-hidden="true" viewBox="0 0 24 24">
+                                <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+                            </svg>
+                            {signingInProvider === 'apple' ? 'Signing in...' : 'Sign in with Apple'}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => handleSocialSignIn('facebook')}
+                            disabled={signingInProvider !== null}
+                            className="flex w-full items-center justify-center gap-3 rounded-md bg-[#1877F2] px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#1864D0] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2]"
+                        >
+                            <svg className="h-5 w-5" fill="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.791-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
                             </svg>
-                            Sign in with Facebook
+                            {signingInProvider === 'facebook' ? 'Signing in...' : 'Sign in with Facebook'}
                         </button>
                     </div>
+
+                    <div className="pt-3 border-t border-gray-200">
+                        {!showEmailLogin ? (
+                            <button
+                                type="button"
+                                onClick={() => setShowEmailLogin(true)}
+                                className="w-full text-center text-xs font-medium text-gray-500 hover:text-indigo-600 transition-colors"
+                            >
+                                Sign in with Email
+                            </button>
+                        ) : (
+                            <form onSubmit={handleEmailSignIn} className="space-y-3">
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="Email address"
+                                    autoComplete="email"
+                                    required
+                                    className="block w-full rounded-md border-0 py-2 px-3 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm"
+                                />
+                                <input
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Password"
+                                    autoComplete="current-password"
+                                    required
+                                    className="block w-full rounded-md border-0 py-2 px-3 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm"
+                                />
+                                <div className="flex gap-2">
+                                    <button
+                                        type="submit"
+                                        disabled={signingInProvider !== null}
+                                        className="flex-1 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
+                                    >
+                                        {signingInProvider === 'email' ? 'Signing in...' : 'Sign In'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowEmailLogin(false)}
+                                        className="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+
+                    <p className="text-center text-xs text-gray-500">
+                        By signing in, you agree to our{' '}
+                        <Link href="/terms" className="text-indigo-600 hover:underline font-medium">
+                            Terms of Use
+                        </Link>{' '}
+                        and{' '}
+                        <Link href="/privacy" className="text-indigo-600 hover:underline font-medium">
+                            Privacy Policy
+                        </Link>
+                        .
+                    </p>
                 </div>
             </div>
         </div>

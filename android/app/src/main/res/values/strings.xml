@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LFG Places</string>
+    <string name="title_activity_main">LFG Places</string>
+    <string name="package_name">com.lfgplaces.app</string>
+    <string name="custom_url_scheme">com.lfgplaces.app</string>
+</resources>

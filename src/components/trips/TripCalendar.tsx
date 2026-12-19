@@ -118,7 +118,11 @@ export default function TripCalendar({
     const scheduleByDate = useMemo(() => {
         const map = new Map<string, DailySchedule>()
         for (const s of leg.schedule || []) {
-            map.set(s.date.split('T')[0], s)
+            const key = s.date.split('T')[0]
+            const existing = map.get(key)
+            if (!existing || (existing.activities.length === 0 && s.activities.length > 0)) {
+                map.set(key, s)
+            }
         }
         return map
     }, [leg.schedule])
