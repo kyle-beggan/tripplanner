@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { useState, useRef, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { User, ChevronDown, LogOut, Menu, X, Map, MessageSquare, Shield } from 'lucide-react'
+import AppDownloadButtons from '@/components/ui/AppStoreBadge'
 
 
 export default function TopNav({ user, profile }: { user: any, profile: any }) {
@@ -178,6 +179,7 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
                             <LogOut className="h-6 w-6 shrink-0 text-red-500" aria-hidden="true" />
                             Logout
                         </button>
+                        <AppDownloadButtons className="mt-2 pt-3 border-t border-gray-100 px-2 pb-1" />
                     </div>
                 </div>
             )}

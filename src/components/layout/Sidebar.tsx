@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Shield, Map, MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import AppDownloadButtons from '@/components/ui/AppStoreBadge'
 
 interface SidebarProps {
     isAdmin: boolean
@@ -47,6 +48,8 @@ export default function Sidebar({ isAdmin }: SidebarProps) {
                         )
                     })}
                 </nav>
+
+                <AppDownloadButtons className="mt-6 pt-4 border-t border-gray-100" />
             </div>
         </div>
     )
