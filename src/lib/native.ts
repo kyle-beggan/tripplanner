@@ -58,7 +58,8 @@ export async function nativeSocialLogin(
     const { SocialLogin } = await import('@capgo/capacitor-social-login')
 
     let googleWebClientId = ''
-    let googleIosClientId = ''
+    let googleIosClientId =
+        '922313092318-76cloh7mk7u14q6o2of2ng01052ovvvg.apps.googleusercontent.com'
     let appleClientId = 'com.lfgplaces.app'
 
     try {

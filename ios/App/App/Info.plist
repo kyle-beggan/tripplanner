@@ -52,6 +52,19 @@
 	<string>LFG Places accesses your photo library so you can upload trip activity photos and profile avatars.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>LFG Places saves trip photos to your photo library when you download them.</string>
+	<key>GIDClientID</key>
+	<string>922313092318-76cloh7mk7u14q6o2of2ng01052ovvvg.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.922313092318-76cloh7mk7u14q6o2of2ng01052ovvvg</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>
