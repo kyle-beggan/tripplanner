@@ -17,6 +17,7 @@ import TripDetailsSection from '@/components/trips/TripDetailsSection'
 import LiveTripStatus from '@/components/trips/LiveTripStatus'
 import TripHeaderGoingButton from '@/components/trips/TripHeaderGoingButton'
 import TripFloatingNav from '@/components/trips/TripFloatingNav'
+import TripQuickActions from '@/components/trips/TripQuickActions'
 
 const TripWalkthrough = dynamic(() => import('@/components/trips/TripWalkthrough'))
 
@@ -320,11 +321,42 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                     <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
                             </div>
                         </div>
-                        <div className="mt-4 flex items-center gap-3 md:ml-4 md:mt-0">
+                        <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-3 md:ml-4 md:mt-0">
+                            <TripQuickActions
+                                tripId={trip.id}
+                                tripName={trip.name}
+                                description={trip.description}
+                                startDate={trip.start_date}
+                                endDate={trip.end_date}
+                                ownerName={owner?.full_name}
+                                legs={legs.map((l) => ({
+                                    name: l.name,
+                                    start_date: l.start_date,
+                                    end_date: l.end_date,
+                                    lodging: (l.lodging || []).map((item) => ({
+                                        id: item.id,
+                                        name: item.name,
+                                        address: item.address,
+                                        booked: item.booked,
+                                        estimated_cost_per_person: item.estimated_cost_per_person,
+                                        lat: item.lat,
+                                        lng: item.lng,
+                                    })),
+                                    schedule: (l.schedule || []).map((day) => ({
+                                        date: day.date,
+                                        activities: (day.activities || []).map((act) => ({
+                                            time: act.time,
+                                            description: act.description,
+                                            location_name: act.location_name,
+                                            estimated_cost: act.estimated_cost,
+                                        })),
+                                    })),
+                                }))}
+                            />
                             {isOwner && (
                                 <Link
                                     href={`/trips/${trip.id}/edit`}
-                                    className="inline-flex items-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                    className="inline-flex items-center rounded-md bg-white px-3 py-2 text-[11px] sm:text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 whitespace-nowrap"
                                 >
                                     Edit Trip
                                 </Link>

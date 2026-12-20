@@ -6,6 +6,7 @@ import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigati
 import { format, eachDayOfInterval, parseISO } from 'date-fns'
 import { addActivityToLegSchedule, updateActivityInLegSchedule, createNewActivityCategory } from '@/app/trips/actions'
 import { toast } from 'sonner'
+import { triggerHaptic } from '@/lib/native'
 import { useRouter } from 'next/navigation'
 
 interface Activity {
@@ -263,6 +264,7 @@ export default function AddActivityModal({
                     }
                 )
                 if (result.success) {
+                    void triggerHaptic('success')
                     toast.success('Activity updated!')
                     onClose()
                     router.refresh()
@@ -283,6 +285,7 @@ export default function AddActivityModal({
                 )
 
                 if (result.success) {
+                    void triggerHaptic('success')
                     toast.success(initialActivityData ? 'Activity duplicated!' : 'Activity added to agenda!')
                     onClose()
                     router.refresh()

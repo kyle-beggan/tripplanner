@@ -8,6 +8,7 @@ import {
     Users, 
     UserX
 } from 'lucide-react'
+import { triggerHaptic } from '@/lib/native'
 
 interface NavItem {
     id: string
@@ -38,6 +39,7 @@ export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNa
 
     const handleNavClick = (id: string) => {
         if (typeof window === 'undefined') return;
+        void triggerHaptic('light');
 
         // In this layout, the scroll container is the <main> element
         const main = document.querySelector('main');

@@ -1,6 +1,7 @@
 'use client'
 
 import { Users } from 'lucide-react'
+import { triggerHaptic } from '@/lib/native'
 
 interface TripHeaderGoingButtonProps {
     totalConfirmed: number
@@ -8,6 +9,7 @@ interface TripHeaderGoingButtonProps {
 
 export default function TripHeaderGoingButton({ totalConfirmed }: TripHeaderGoingButtonProps) {
     const handleClick = () => {
+        void triggerHaptic('light')
         // 1. Update hash for URL consistency
         window.location.hash = 'whos-coming';
         // 2. Trigger expansion via custom event

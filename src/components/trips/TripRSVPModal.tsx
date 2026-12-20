@@ -7,6 +7,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/re
 import { X, Plus, Trash2, Loader2, Calendar, Users } from 'lucide-react'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
+import { triggerHaptic } from '@/lib/native'
 
 interface TripRSVPModalProps {
     isOpen: boolean
@@ -77,6 +78,7 @@ export default function TripRSVPModal({ isOpen, onClose, trip, initialData }: Tr
 
             if (error) throw error
 
+            void triggerHaptic('success')
             toast.success('RSVP updated successfully')
             router.refresh()
             onClose()

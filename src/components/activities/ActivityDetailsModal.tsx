@@ -15,12 +15,15 @@ import {
     ExternalLink,
     DollarSign,
     MessageSquare,
-    Pencil
+    Pencil,
+    Navigation
 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { toast } from 'sonner'
 import Image from 'next/image'
 import { addActivityPhotos, removeActivityPhoto, toggleActivityParticipation } from '@/app/trips/actions'
+import { triggerHaptic } from '@/lib/native'
+import { compressImageFile, getDirectionsUrl, shareContent } from '@/lib/mobile-utils'
 
 interface Participant {
     user_id: string
@@ -95,15 +98,16 @@ export default function ActivityDetailsModal({
             const supabase = createClient()
             const fileList = Array.from(files)
 
-            // Upload all selected photos in parallel, then persist in a single DB update
+            // Compress large mobile photos client-side, upload in parallel, then persist in a single DB update
             const uploadedUrls = await Promise.all(
-                fileList.map(async (file) => {
-                    const fileExt = file.name.split('.').pop()
+                fileList.map(async (rawFile) => {
+                    const file = await compressImageFile(rawFile)
+                    const fileExt = file.name.split('.').pop() || 'jpg'
                     const filePath = `${tripId}/${date}/${activityIndex}-${crypto.randomUUID()}.${fileExt}`
 
                     const { error: uploadError } = await supabase.storage
                         .from('activity-photos')
-                        .upload(filePath, file)
+                        .upload(filePath, file, { contentType: file.type || 'image/jpeg' })
 
                     if (uploadError) throw uploadError
 
@@ -120,6 +124,7 @@ export default function ActivityDetailsModal({
                 }
             }
 
+            void triggerHaptic('success')
             toast.success(`Successfully uploaded ${fileList.length} photo${fileList.length > 1 ? 's' : ''}`)
         } catch (error: any) {
             console.error('Upload error:', error)
@@ -147,10 +152,12 @@ export default function ActivityDetailsModal({
             return
         }
 
+        void triggerHaptic('light')
         setJoining(true)
         try {
             const result = await toggleActivityParticipation(tripId, legIndex, date, activityIndex)
             if (result.success) {
+                void triggerHaptic('success')
                 toast.success(isParticipating ? 'Left activity' : 'Joined activity')
             } else {
                 toast.error(result.message || 'Failed to update participation')
@@ -248,14 +255,25 @@ export default function ActivityDetailsModal({
                                         </p>
                                     </div>
                                     {activity.location_name && (
-                                        <a
-                                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activity.location_name)}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-bold mt-2"
-                                        >
-                                            View on Maps <ExternalLink className="w-3 h-3" />
-                                        </a>
+                                        <div className="flex flex-wrap items-center gap-3 mt-2">
+                                            <a
+                                                href={getDirectionsUrl({ address: activity.location_name })}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                onClick={() => void triggerHaptic('light')}
+                                                className="inline-flex items-center gap-1 text-xs text-indigo-700 bg-white hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-md font-bold transition-colors"
+                                            >
+                                                <Navigation className="w-3 h-3" /> Directions
+                                            </a>
+                                            <a
+                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activity.location_name)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-bold"
+                                            >
+                                                View on Maps <ExternalLink className="w-3 h-3" />
+                                            </a>
+                                        </div>
                                     )}
                                 </div>
 
@@ -294,15 +312,30 @@ export default function ActivityDetailsModal({
                                 </div>
                                     {userId && (isUserGoing || isParticipating) && (isAdminOrOwner || activity.creator_id === userId) && (
                                         <button
-                                            onClick={(e) => {
+                                            onClick={async (e) => {
                                                 e.stopPropagation()
-                                                toast.info('Text invite feature coming soon!')
+                                                void triggerHaptic('light')
+                                                const url = typeof window !== 'undefined'
+                                                    ? `${window.location.origin}/trips/${tripId}`
+                                                    : `https://lfgplaces.com/trips/${tripId}`
+                                                const where = activity.location_name ? ` at ${activity.location_name}` : ''
+                                                const res = await shareContent({
+                                                    title: activity.description,
+                                                    text: `Join us for ${activity.description}${where} (${formatTime(activity.time)})!`,
+                                                    url,
+                                                })
+                                                if (res === 'copied') {
+                                                    void triggerHaptic('success')
+                                                    toast.success('Activity invite link copied!')
+                                                } else if (res === 'shared') {
+                                                    void triggerHaptic('success')
+                                                }
                                             }}
                                             className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
-                                            title="Send text invite"
+                                            title="Share activity invite"
                                         >
                                             <MessageSquare className="w-4 h-4" />
-                                            Send Text Invite
+                                            Share Invite
                                         </button>
                                     )}
                                     <button

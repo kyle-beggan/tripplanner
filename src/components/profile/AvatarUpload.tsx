@@ -4,6 +4,8 @@ import { createClient } from '@/utils/supabase/client'
 import Image from 'next/image'
 import { Upload, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { compressImageFile } from '@/lib/mobile-utils'
+import { triggerHaptic } from '@/lib/native'
 
 interface AvatarUploadProps {
     uid: string
@@ -29,13 +31,14 @@ export default function AvatarUpload({ uid, url, onUpload, size = 150 }: AvatarU
                 throw new Error('You must select an image to upload.')
             }
 
-            const file = event.target.files[0]
-            const fileExt = file.name.split('.').pop()
+            const rawFile = event.target.files[0]
+            const file = await compressImageFile(rawFile, { maxDimension: 800, quality: 0.84 })
+            const fileExt = file.name.split('.').pop() || 'jpg'
             const filePath = `${uid}-${Math.random()}.${fileExt}`
 
             const { error: uploadError } = await supabase.storage
                 .from('avatars')
-                .upload(filePath, file)
+                .upload(filePath, file, { contentType: file.type || 'image/jpeg' })
 
             if (uploadError) {
                 throw uploadError
@@ -44,6 +47,7 @@ export default function AvatarUpload({ uid, url, onUpload, size = 150 }: AvatarU
             const { data } = supabase.storage.from('avatars').getPublicUrl(filePath)
 
             if (data) {
+                void triggerHaptic('success')
                 onUpload(data.publicUrl)
                 setAvatarUrl(data.publicUrl)
             }

@@ -1,9 +1,11 @@
 'use client'
 
-import { MapPin, Globe, Trash2, Check, Home, Star, Pencil, BedDouble, Users } from 'lucide-react'
+import { MapPin, Globe, Trash2, Check, Home, Star, Pencil, BedDouble, Users, Navigation } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { toggleLodgingBookingStatus, removeLodgingFromLeg, joinLodging, leaveLodging } from '@/app/trips/actions'
+import { triggerHaptic } from '@/lib/native'
+import { getDirectionsUrl } from '@/lib/mobile-utils'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
 import LodgingEditModal from './LodgingEditModal'
 
@@ -11,6 +13,8 @@ interface Lodging {
     id: string
     name: string
     address: string
+    lat?: number
+    lng?: number
     type: 'hotel' | 'airbnb' | 'other' | 'custom'
     price_level?: number
     total_cost?: number
@@ -44,10 +48,12 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
     const [showEditModal, setShowEditModal] = useState(false)
 
     const handleToggleBooked = async () => {
+        void triggerHaptic('medium')
         setIsUpdating(true)
         try {
             const result = await toggleLodgingBookingStatus(tripId, legIndex, lodging.id, !lodging.booked)
             if (result.success) {
+                void triggerHaptic('success')
                 toast.success(lodging.booked ? 'Marked as option' : 'Marked as booked!')
                 onUpdate?.()
             } else {
@@ -83,10 +89,12 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
 
     const handleJoin = async () => {
         if (!currentUserId) return
+        void triggerHaptic('light')
         setIsUpdating(true)
         try {
             const result = await joinLodging(tripId, legIndex, lodging.id)
             if (result.success) {
+                void triggerHaptic('success')
                 toast.success('Joined lodging!')
                 onUpdate?.()
             } else {
@@ -101,10 +109,12 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
 
     const handleLeave = async () => {
         if (!currentUserId) return
+        void triggerHaptic('light')
         setIsUpdating(true)
         try {
             const result = await leaveLodging(tripId, legIndex, lodging.id)
             if (result.success) {
+                void triggerHaptic('success')
                 toast.success('Left lodging')
                 onUpdate?.()
             } else {
@@ -202,6 +212,23 @@ export default function LodgingCard({ lodging, tripId, legIndex, isEditable, can
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-2">
+                    {(lodging.address || (typeof lodging.lat === 'number' && typeof lodging.lng === 'number')) && (
+                        <a
+                            href={getDirectionsUrl({
+                                name: lodging.name,
+                                address: lodging.address,
+                                lat: lodging.lat,
+                                lng: lodging.lng,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => void triggerHaptic('light')}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 px-2.5 py-1.5 rounded-md transition-colors"
+                        >
+                            <Navigation className="w-3 h-3" />
+                            Directions
+                        </a>
+                    )}
                     {lodging.google_maps_uri && (
                         <a
                             href={lodging.google_maps_uri}

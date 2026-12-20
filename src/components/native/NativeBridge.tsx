@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
     getNativePlatform,
@@ -9,8 +9,11 @@ import {
     syncNativeStatusBar,
 } from '@/lib/native'
 
+const RESUME_REFRESH_THRESHOLD_MS = 15_000
+
 export default function NativeBridge() {
     const router = useRouter()
+    const backgroundedAtRef = useRef<number | null>(null)
 
     // Hide native splash screen and configure light status bar once hydrated
     useEffect(() => {
@@ -19,8 +22,30 @@ export default function NativeBridge() {
         void syncNativeStatusBar()
     }, [])
 
-    // Handle Universal Links / Android App Links (e.g. https://lfgplaces.com/trips/<id>)
-    // and Android hardware back button
+    // Auto-refresh server data when returning to the app after being away >15s
+    useEffect(() => {
+        if (typeof document === 'undefined') return
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                backgroundedAtRef.current = Date.now()
+            } else if (document.visibilityState === 'visible') {
+                const awayMs = backgroundedAtRef.current
+                    ? Date.now() - backgroundedAtRef.current
+                    : 0
+                backgroundedAtRef.current = null
+                if (awayMs >= RESUME_REFRESH_THRESHOLD_MS && navigator.onLine) {
+                    router.refresh()
+                }
+            }
+        }
+
+        document.addEventListener('visibilitychange', handleVisibilityChange)
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }, [router])
+
+    // Handle Universal Links / Android App Links (e.g. https://lfgplaces.com/trips/<id>),
+    // native foreground resume refresh, and Android hardware back button
     useEffect(() => {
         if (!isNativeApp()) return
 
@@ -47,6 +72,26 @@ export default function NativeBridge() {
                     void urlListener.remove()
                 } else {
                     cleanups.push(() => void urlListener.remove())
+                }
+
+                const stateListener = await App.addListener('appStateChange', ({ isActive }) => {
+                    if (!isActive) {
+                        backgroundedAtRef.current = Date.now()
+                    } else {
+                        const awayMs = backgroundedAtRef.current
+                            ? Date.now() - backgroundedAtRef.current
+                            : 0
+                        backgroundedAtRef.current = null
+                        if (awayMs >= RESUME_REFRESH_THRESHOLD_MS && navigator.onLine) {
+                            router.refresh()
+                        }
+                    }
+                })
+
+                if (cancelled) {
+                    void stateListener.remove()
+                } else {
+                    cleanups.push(() => void stateListener.remove())
                 }
 
                 if (getNativePlatform() === 'android') {

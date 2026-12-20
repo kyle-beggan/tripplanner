@@ -5,6 +5,7 @@ import { getUserProfile } from '@/utils/get-user-profile'
 import TopNav from '@/components/layout/TopNav'
 import Sidebar from '@/components/layout/Sidebar'
 import NativeBridge from '@/components/native/NativeBridge'
+import OfflineBanner from '@/components/native/OfflineBanner'
 import { Toaster } from 'sonner'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -65,6 +66,7 @@ export default async function RootLayout({
         <html lang="en" className="h-full bg-gray-50">
             <body className={`${inter.className} h-full`}>
                 <NativeBridge />
+                <OfflineBanner />
                 {showChrome && <TopNav user={navUser} profile={navProfile} />}
 
                 <div className="flex h-full">

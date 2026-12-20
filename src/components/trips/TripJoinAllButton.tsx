@@ -5,6 +5,7 @@ import { Check, CheckCheck, Loader2, Plus, X } from 'lucide-react'
 import { joinAllTripActivities, unjoinAllTripActivities } from '@/app/trips/actions'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { triggerHaptic } from '@/lib/native'
 
 interface TripJoinAllButtonProps {
     tripId: string
@@ -19,10 +20,12 @@ export default function TripJoinAllButton({ tripId, joinedCount, totalCount, isU
 
     const handleJoinAll = async () => {
         if (loading) return
+        void triggerHaptic('medium')
         setLoading(true)
         try {
             const result = await joinAllTripActivities(tripId)
             if (result.success) {
+                void triggerHaptic('success')
                 router.refresh()
             } else {
                 toast.error('Failed to join all activities')
@@ -37,10 +40,12 @@ export default function TripJoinAllButton({ tripId, joinedCount, totalCount, isU
 
     const handleUnjoinAll = async () => {
         if (loading) return
+        void triggerHaptic('light')
         setLoading(true)
         try {
             const result = await unjoinAllTripActivities(tripId)
             if (result.success) {
+                void triggerHaptic('success')
                 router.refresh()
             } else {
                 toast.error('Failed to unjoin all activities')
