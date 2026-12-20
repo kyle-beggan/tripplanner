@@ -19,7 +19,7 @@ export default function Sidebar({ isAdmin }: SidebarProps) {
     ]
 
     return (
-        <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-gray-200 lg:bg-white lg:pt-16 lg:pb-4 transition-colors z-40">
+        <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-gray-200 lg:bg-white lg:pt-[calc(4rem+env(safe-area-inset-top))] lg:pb-4 transition-colors z-40">
             <div className="flex flex-1 flex-col overflow-y-auto px-6 pb-4">
                 <nav className="mt-8 flex-1 space-y-1">
                     {navigation.map((item) => {

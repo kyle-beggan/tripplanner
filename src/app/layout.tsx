@@ -70,11 +70,16 @@ export default async function RootLayout({
                 <div className="flex h-full">
                     {showChrome && <Sidebar isAdmin={profile?.role === 'admin'} />}
 
-                    <main className={`flex-1 ${showChrome ? 'lg:pl-64 pt-16' : ''} h-full overflow-auto bg-gray-50 transition-colors`}>
+                    <main className={`flex-1 ${showChrome ? 'lg:pl-64 pt-[calc(4rem+env(safe-area-inset-top))]' : 'pt-[env(safe-area-inset-top)]'} h-full overflow-auto bg-gray-50 transition-colors`}>
                         {children}
                     </main>
                 </div>
-                <Toaster position="top-center" richColors />
+                <Toaster
+                    position="top-center"
+                    richColors
+                    offset="calc(env(safe-area-inset-top) + 12px)"
+                    mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 12px)' }}
+                />
             </body>
         </html>
     )

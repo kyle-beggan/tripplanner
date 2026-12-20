@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { useState, useRef, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { User, ChevronDown, LogOut, Menu, X, Map, MessageSquare, Shield } from 'lucide-react'
 
@@ -13,7 +12,7 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
     const dropdownRef = useRef<HTMLDivElement>(null)
     const mobileMenuRef = useRef<HTMLDivElement>(null)
-    const router = useRouter()
+    const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
 
     const displayName = profile?.full_name || profile?.username || user?.email?.split('@')[0] || 'User'
     const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url // fallback to OAuth avatar if synced
@@ -25,7 +24,11 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
                 setIsOpen(false)
             }
-            if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target as Node)) {
+            if (
+                mobileMenuRef.current &&
+                !mobileMenuRef.current.contains(event.target as Node) &&
+                !mobileMenuButtonRef.current?.contains(event.target as Node)
+            ) {
                 setIsMobileMenuOpen(false)
             }
         }
@@ -38,17 +41,18 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
     const handleSignOut = async () => {
         const supabase = createClient()
         await supabase.auth.signOut()
-        router.refresh()
-        router.push('/login')
+        window.location.href = '/login'
     }
 
     return (
-        <header className="fixed top-0 z-50 w-full bg-white border-b border-gray-200 shadow-sm h-16 transition-colors">
+        <header className="fixed top-0 left-0 right-0 z-50 w-full bg-white border-b border-gray-200 shadow-sm pt-[env(safe-area-inset-top)] transition-colors">
             <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
                 {/* Logo & Branding */}
                 <div className="flex items-center gap-4">
                     {/* Mobile Menu Button */}
                     <button
+                        ref={mobileMenuButtonRef}
+                        type="button"
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                         className="lg:hidden p-2 -ml-2 text-gray-500 hover:bg-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
                     >
@@ -154,6 +158,26 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
                                 Admin
                             </Link>
                         )}
+                        <div className="my-2 border-t border-gray-100" />
+                        <Link
+                            href="/profile"
+                            className="text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 group flex items-center gap-x-3 rounded-md p-2 text-base font-medium transition-colors"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                        >
+                            <User className="h-6 w-6 shrink-0 text-gray-400 group-hover:text-indigo-600" aria-hidden="true" />
+                            My Profile
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsMobileMenuOpen(false)
+                                void handleSignOut()
+                            }}
+                            className="w-full text-left text-red-600 hover:bg-red-50 group flex items-center gap-x-3 rounded-md p-2 text-base font-medium transition-colors"
+                        >
+                            <LogOut className="h-6 w-6 shrink-0 text-red-500" aria-hidden="true" />
+                            Logout
+                        </button>
                     </div>
                 </div>
             )}
