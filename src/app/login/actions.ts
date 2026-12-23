@@ -1,7 +1,6 @@
 'use server'
 
 import { timingSafeEqual } from 'crypto'
-import { redirect } from 'next/navigation'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { headers } from 'next/headers'
@@ -236,7 +235,7 @@ async function ensureReviewerAccountAndSampleTrip(
     }
 }
 
-export async function login(provider: 'google' | 'facebook' | 'apple') {
+export async function login(provider: 'google' | 'facebook' | 'apple'): Promise<{ url?: string; error?: string }> {
     const supabase = await createClient()
     const redirectUrl = await getURL('/auth/callback')
 
@@ -249,12 +248,14 @@ export async function login(provider: 'google' | 'facebook' | 'apple') {
 
     if (error) {
         console.error('Login error:', error)
-        redirect('/login?message=Could not authenticate user')
+        return { error: error.message || 'Could not authenticate user.' }
     }
 
-    if (data.url) {
-        redirect(data.url)
+    if (data?.url) {
+        return { url: data.url }
     }
+
+    return { error: 'Could not start sign-in flow. Please try again.' }
 }
 
 export async function loginWithEmail(email: string, password: string) {

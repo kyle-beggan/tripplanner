@@ -3,7 +3,7 @@
 import { login, loginWithEmail } from './actions'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
@@ -15,8 +15,17 @@ function LoginForm() {
 
     const [signingInProvider, setSigningInProvider] = useState<string | null>(null)
     const [showEmailLogin, setShowEmailLogin] = useState(false)
+    const [showAppleSignIn, setShowAppleSignIn] = useState(false)
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
+
+    useEffect(() => {
+        // Show Sign in with Apple natively on iOS (uses signInWithIdToken, no web OAuth secret needed),
+        // or on web/Android only if Apple Web OAuth (.p8 secret) is explicitly enabled.
+        const isNativeIos = isNativeApp() && getNativePlatform() === 'ios'
+        const webAppleEnabled = process.env.NEXT_PUBLIC_APPLE_WEB_OAUTH_ENABLED === 'true'
+        setShowAppleSignIn(isNativeIos || webAppleEnabled)
+    }, [])
 
     const handleSocialSignIn = async (provider: 'google' | 'apple' | 'facebook') => {
         setSigningInProvider(provider)
@@ -51,10 +60,21 @@ function LoginForm() {
                 return
             }
 
-            await login(provider)
+            const result = await login(provider)
+            if (result?.error) {
+                toast.error(result.error)
+                return
+            }
+            if (result?.url) {
+                window.location.href = result.url
+                return
+            }
         } catch (err) {
             const errMsg = err instanceof Error ? err.message : 'Sign-in cancelled or failed'
-            if (!errMsg.toLowerCase().includes('cancel')) {
+            if (
+                errMsg !== 'NEXT_REDIRECT' &&
+                !errMsg.toLowerCase().includes('cancel')
+            ) {
                 toast.error(errMsg)
             }
         } finally {
@@ -138,17 +158,19 @@ function LoginForm() {
                             {signingInProvider === 'google' ? 'Signing in...' : 'Sign in with Google'}
                         </button>
 
-                        <button
-                            type="button"
-                            onClick={() => handleSocialSignIn('apple')}
-                            disabled={signingInProvider !== null}
-                            className="flex w-full items-center justify-center gap-3 rounded-md bg-black px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-neutral-900 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-                        >
-                            <svg className="h-5 w-5" fill="currentColor" aria-hidden="true" viewBox="0 0 24 24">
-                                <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
-                            </svg>
-                            {signingInProvider === 'apple' ? 'Signing in...' : 'Sign in with Apple'}
-                        </button>
+                        {showAppleSignIn && (
+                            <button
+                                type="button"
+                                onClick={() => handleSocialSignIn('apple')}
+                                disabled={signingInProvider !== null}
+                                className="flex w-full items-center justify-center gap-3 rounded-md bg-black px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-neutral-900 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+                            >
+                                <svg className="h-5 w-5" fill="currentColor" aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+                                </svg>
+                                {signingInProvider === 'apple' ? 'Signing in...' : 'Sign in with Apple'}
+                            </button>
+                        )}
 
                         <button
                             type="button"
