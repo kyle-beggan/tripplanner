@@ -1,5 +1,6 @@
 'use server'
 
+import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { sendAccountApprovedEmail } from '@/lib/email'
 import { revalidatePath } from 'next/cache'
@@ -116,13 +117,43 @@ export async function deleteUser(userId: string) {
         return { error: 'Unauthorized: Admin access required' }
     }
 
-    const { error } = await supabase
+    if (userId === user.id) {
+        return { error: 'You cannot delete your own admin account from this screen.' }
+    }
+
+    const env = process.env
+    const supabaseUrl = env['NEXT_PUBLIC_SUPABASE_URL']
+    const serviceRoleKey = env['SUPABASE_SERVICE_ROLE_KEY']
+
+    if (!supabaseUrl || !serviceRoleKey) {
+        console.error('[admin/deleteUser] Missing SUPABASE_SERVICE_ROLE_KEY')
+        return { error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY; unable to delete user.' }
+    }
+
+    const adminClient = createSupabaseAdmin(supabaseUrl, serviceRoleKey, {
+        auth: {
+            autoRefreshToken: false,
+            persistSession: false,
+        },
+    })
+
+    // Delete from auth.users (cascades to public.profiles, trips, trip_participants, feedback, etc.)
+    const { error: authDeleteError } = await adminClient.auth.admin.deleteUser(userId)
+
+    if (authDeleteError && !authDeleteError.message.toLowerCase().includes('user not found')) {
+        console.error('[admin/deleteUser] Failed to delete auth user:', authDeleteError)
+        return { error: authDeleteError.message }
+    }
+
+    // Ensure any orphaned profile row is also removed (bypassing RLS via service role)
+    const { error: profileDeleteError } = await adminClient
         .from('profiles')
         .delete()
         .eq('id', userId)
 
-    if (error) {
-        return { error: error.message }
+    if (profileDeleteError) {
+        console.error('[admin/deleteUser] Failed to delete profile row:', profileDeleteError)
+        return { error: profileDeleteError.message }
     }
 
     revalidatePath('/admin/users')
