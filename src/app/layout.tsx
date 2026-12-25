@@ -65,7 +65,7 @@ export default async function RootLayout({
     return (
         <html lang="en" className="h-full bg-gray-50">
             <body className={`${inter.className} h-full`}>
-                <NativeBridge />
+                <NativeBridge userId={user?.id ?? null} />
                 <OfflineBanner />
                 {showChrome && <TopNav user={navUser} profile={navProfile} />}
 

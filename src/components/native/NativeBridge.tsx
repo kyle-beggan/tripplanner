@@ -1,17 +1,22 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import {
+    attachNotificationTapListener,
     getNativePlatform,
     hideNativeSplashScreen,
     isNativeApp,
+    registerNativePush,
+    syncAppBadge,
     syncNativeStatusBar,
+    UNREAD_CHANGED_EVENT,
 } from '@/lib/native'
 
 const RESUME_REFRESH_THRESHOLD_MS = 15_000
 
-export default function NativeBridge() {
+export default function NativeBridge({ userId }: { userId?: string | null }) {
     const router = useRouter()
     const backgroundedAtRef = useRef<number | null>(null)
 
@@ -21,6 +26,39 @@ export default function NativeBridge() {
         void hideNativeSplashScreen()
         void syncNativeStatusBar()
     }, [])
+
+    const refreshBadge = useCallback(async () => {
+        if (!userId) {
+            await syncAppBadge(0)
+            return
+        }
+        try {
+            const res = await fetch('/api/notifications', { cache: 'no-store' })
+            if (res.ok) {
+                const data = (await res.json()) as { unreadCount?: number }
+                await syncAppBadge(data.unreadCount || 0)
+            }
+        } catch {
+            // Ignore transient offline errors
+        }
+    }, [userId])
+
+    // Keep native app icon badge synced with unread notifications
+    useEffect(() => {
+        void refreshBadge()
+
+        const handleUnreadEvent = (e: Event) => {
+            const detail = (e as CustomEvent<{ unreadCount?: number }>).detail
+            if (typeof detail?.unreadCount === 'number') {
+                void syncAppBadge(detail.unreadCount)
+            } else {
+                void refreshBadge()
+            }
+        }
+
+        window.addEventListener(UNREAD_CHANGED_EVENT, handleUnreadEvent)
+        return () => window.removeEventListener(UNREAD_CHANGED_EVENT, handleUnreadEvent)
+    }, [refreshBadge])
 
     // Auto-refresh server data when returning to the app after being away >15s
     useEffect(() => {
@@ -44,8 +82,8 @@ export default function NativeBridge() {
         return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
     }, [router])
 
-    // Handle Universal Links / Android App Links (e.g. https://lfgplaces.com/trips/<id>),
-    // native foreground resume refresh, and Android hardware back button
+    // Attach notification tap, Universal Links / App Links, foreground resume,
+    // and Android hardware back button listeners immediately on mount
     useEffect(() => {
         if (!isNativeApp()) return
 
@@ -53,6 +91,15 @@ export default function NativeBridge() {
         const cleanups: Array<() => void> = []
 
         void (async () => {
+            const cleanupTap = await attachNotificationTapListener(({ url }) => {
+                router.push(url || '/trips')
+            })
+            if (cancelled) {
+                cleanupTap()
+            } else {
+                cleanups.push(cleanupTap)
+            }
+
             try {
                 const { App } = await import('@capacitor/app')
 
@@ -78,6 +125,7 @@ export default function NativeBridge() {
                     if (!isActive) {
                         backgroundedAtRef.current = Date.now()
                     } else {
+                        void refreshBadge()
                         const awayMs = backgroundedAtRef.current
                             ? Date.now() - backgroundedAtRef.current
                             : 0
@@ -117,7 +165,38 @@ export default function NativeBridge() {
             cancelled = true
             cleanups.forEach((fn) => fn())
         }
-    }, [router])
+    }, [router, refreshBadge])
+
+    // Register native push token when authenticated
+    useEffect(() => {
+        if (!userId || !isNativeApp()) return
+
+        let cancelled = false
+        let cleanupPush: (() => void) | undefined
+
+        void (async () => {
+            cleanupPush = await registerNativePush({
+                onForegroundNotification: ({ title, subtitle, body, url }) => {
+                    const heading = [title, subtitle].filter(Boolean).join(' • ')
+                    const message = heading && body ? `${heading}: ${body}` : heading || body || 'New notification'
+                    toast.info(message, url ? {
+                        action: {
+                            label: 'View',
+                            onClick: () => router.push(url),
+                        },
+                    } : undefined)
+                },
+            })
+            if (cancelled) {
+                cleanupPush?.()
+            }
+        })()
+
+        return () => {
+            cancelled = true
+            cleanupPush?.()
+        }
+    }, [userId, router])
 
     return null
 }

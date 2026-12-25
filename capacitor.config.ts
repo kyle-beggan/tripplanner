@@ -44,6 +44,13 @@ const config: CapacitorConfig = {
             style: 'LIGHT',
             backgroundColor: '#ffffff',
         },
+        PushNotifications: {
+            presentationOptions: ['badge', 'sound', 'alert'],
+        },
+        Badge: {
+            persist: true,
+            autoClear: false,
+        },
         SocialLogin: {
             providers: {
                 google: true,

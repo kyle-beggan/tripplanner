@@ -6,6 +6,8 @@ import { useState, useRef, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { User, ChevronDown, LogOut, Menu, X, Map, MessageSquare, Shield } from 'lucide-react'
 import AppDownloadButtons from '@/components/ui/AppStoreBadge'
+import NotificationBell from '@/components/layout/NotificationBell'
+import { unregisterNativePush } from '@/lib/native'
 
 
 export default function TopNav({ user, profile }: { user: any, profile: any }) {
@@ -40,6 +42,7 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
     }, [isOpen, isMobileMenuOpen])
 
     const handleSignOut = async () => {
+        await unregisterNativePush()
         const supabase = createClient()
         await supabase.auth.signOut()
         window.location.href = '/login'
@@ -77,8 +80,9 @@ export default function TopNav({ user, profile }: { user: any, profile: any }) {
 
                 </div>
 
-                {/* Right Side: User Menu */}
-                <div className="flex items-center gap-4">
+                {/* Right Side: Notifications & User Menu */}
+                <div className="flex items-center gap-2 sm:gap-3">
+                    <NotificationBell />
                     <div className="relative" ref={dropdownRef}>
                         <button
                             onClick={() => setIsOpen(!isOpen)}

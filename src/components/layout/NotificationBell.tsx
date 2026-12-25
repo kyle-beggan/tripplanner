@@ -1,0 +1,238 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Bell, CalendarPlus, CheckCheck, Clock, Pencil } from 'lucide-react'
+import { formatDistanceToNow } from 'date-fns'
+import { notifyUnreadChanged, syncAppBadge, triggerHaptic, UNREAD_CHANGED_EVENT } from '@/lib/native'
+
+interface NotificationItem {
+    id: string
+    trip_id: string | null
+    type: 'activity_added' | 'activity_updated' | 'activity_reminder'
+    title: string
+    body: string
+    url: string | null
+    read_at: string | null
+    created_at: string
+}
+
+export default function NotificationBell() {
+    const [isOpen, setIsOpen] = useState(false)
+    const [items, setItems] = useState<NotificationItem[]>([])
+    const [unreadCount, setUnreadCount] = useState(0)
+    const [loading, setLoading] = useState(false)
+    const dropdownRef = useRef<HTMLDivElement>(null)
+    const router = useRouter()
+
+    const fetchNotifications = useCallback(async () => {
+        try {
+            const res = await fetch('/api/notifications', { cache: 'no-store' })
+            if (!res.ok) return
+            const data = (await res.json()) as {
+                notifications?: NotificationItem[]
+                unreadCount?: number
+            }
+            setItems(data.notifications || [])
+            const count = data.unreadCount || 0
+            setUnreadCount(count)
+            void syncAppBadge(count)
+        } catch {
+            // Ignore transient offline errors
+        }
+    }, [])
+
+    useEffect(() => {
+        void fetchNotifications()
+
+        const onUnreadChanged = () => {
+            void fetchNotifications()
+        }
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') {
+                void fetchNotifications()
+            }
+        }
+
+        window.addEventListener(UNREAD_CHANGED_EVENT, onUnreadChanged)
+        document.addEventListener('visibilitychange', onVisible)
+        return () => {
+            window.removeEventListener(UNREAD_CHANGED_EVENT, onUnreadChanged)
+            document.removeEventListener('visibilitychange', onVisible)
+        }
+    }, [fetchNotifications])
+
+    useEffect(() => {
+        if (!isOpen) return
+        const handleClickOutside = (event: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+                setIsOpen(false)
+            }
+        }
+        document.addEventListener('mousedown', handleClickOutside)
+        return () => document.removeEventListener('mousedown', handleClickOutside)
+    }, [isOpen])
+
+    const handleToggleOpen = () => {
+        void triggerHaptic('light')
+        const next = !isOpen
+        setIsOpen(next)
+        if (next) {
+            void fetchNotifications()
+        }
+    }
+
+    const handleItemClick = async (item: NotificationItem) => {
+        void triggerHaptic('light')
+        setIsOpen(false)
+
+        if (!item.read_at) {
+            setItems((prev) =>
+                prev.map((n) => (n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n))
+            )
+            setUnreadCount((prev) => {
+                const next = Math.max(0, prev - 1)
+                void syncAppBadge(next)
+                notifyUnreadChanged(next)
+                return next
+            })
+
+            try {
+                await fetch('/api/notifications', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: item.id }),
+                })
+            } catch {
+                // Best effort
+            }
+        }
+
+        if (item.url) {
+            router.push(item.url)
+        }
+    }
+
+    const handleMarkAllRead = async () => {
+        if (unreadCount === 0 || loading) return
+        void triggerHaptic('light')
+        setLoading(true)
+        try {
+            const res = await fetch('/api/notifications', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ markAll: true }),
+            })
+            if (res.ok) {
+                const now = new Date().toISOString()
+                setItems((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || now })))
+                setUnreadCount(0)
+                void syncAppBadge(0)
+                notifyUnreadChanged(0)
+            }
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    const renderIcon = (type: NotificationItem['type']) => {
+        switch (type) {
+            case 'activity_added':
+                return (
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600">
+                        <CalendarPlus className="h-4 w-4" />
+                    </div>
+                )
+            case 'activity_updated':
+                return (
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                        <Pencil className="h-4 w-4" />
+                    </div>
+                )
+            case 'activity_reminder':
+                return (
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                        <Clock className="h-4 w-4" />
+                    </div>
+                )
+        }
+    }
+
+    return (
+        <div className="relative" ref={dropdownRef}>
+            <button
+                type="button"
+                onClick={handleToggleOpen}
+                aria-label="Notifications"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 hover:text-indigo-600 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            >
+                <Bell className="h-5 w-5" />
+                {unreadCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                )}
+            </button>
+
+            {isOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 origin-top-right rounded-xl bg-white shadow-xl ring-1 ring-black/5 border border-gray-100 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/70">
+                        <h3 className="text-sm font-bold text-gray-900">Notifications</h3>
+                        {unreadCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleMarkAllRead}
+                                disabled={loading}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 disabled:opacity-50"
+                            >
+                                <CheckCheck className="h-3.5 w-3.5" />
+                                Mark all read
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="max-h-96 overflow-y-auto divide-y divide-gray-100">
+                        {items.length === 0 ? (
+                            <div className="py-10 px-6 text-center">
+                                <Bell className="h-8 w-8 text-gray-200 mx-auto mb-2" />
+                                <p className="text-sm font-medium text-gray-600">No notifications yet</p>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Activity updates and 30-minute reminders will show up here.
+                                </p>
+                            </div>
+                        ) : (
+                            items.map((item) => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => void handleItemClick(item)}
+                                    className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors hover:bg-gray-50 ${
+                                        !item.read_at ? 'bg-indigo-50/40' : 'bg-white'
+                                    }`}
+                                >
+                                    {renderIcon(item.type)}
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-xs font-bold text-gray-900 truncate">
+                                                {item.title}
+                                            </p>
+                                            {!item.read_at && (
+                                                <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-gray-600 mt-0.5 line-clamp-2 leading-relaxed">
+                                            {item.body}
+                                        </p>
+                                        <p className="text-[10px] text-gray-400 mt-1">
+                                            {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
+                                        </p>
+                                    </div>
+                                </button>
+                            ))
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    )
+}

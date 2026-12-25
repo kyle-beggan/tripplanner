@@ -16,13 +16,14 @@ export async function middleware(request: NextRequest) {
         return response
     }
 
-    // Public paths that don't need auth (includes legal pages for App Store / Play Store review & native OAuth config)
+    // Public paths that don't need auth (includes legal pages for App Store / Play Store review, native OAuth config, and bearer-authed cron)
     const isPublicPath =
         path === '/login' ||
         path === '/pending' ||
         path === '/privacy' ||
         path === '/terms' ||
-        path === '/api/auth/mobile-config'
+        path === '/api/auth/mobile-config' ||
+        path === '/api/cron/activity-reminders'
 
     // Skip Supabase round-trips completely when no Supabase session cookies are present
     const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith('sb-'))

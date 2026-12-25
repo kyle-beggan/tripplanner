@@ -2,6 +2,9 @@
 
 import { Capacitor } from '@capacitor/core'
 
+const PUSH_TOKEN_STORAGE_KEY = 'lfg_native_push_token'
+export const UNREAD_CHANGED_EVENT = 'lfg:unread-changed'
+
 export function isNativeApp(): boolean {
     return typeof window !== 'undefined' && Capacitor.isNativePlatform()
 }
@@ -11,6 +14,44 @@ export function getNativePlatform(): 'ios' | 'android' | 'web' {
     const platform = Capacitor.getPlatform()
     if (platform === 'ios' || platform === 'android') return platform
     return 'web'
+}
+
+export function notifyUnreadChanged(unreadCount?: number) {
+    if (typeof window === 'undefined') return
+    window.dispatchEvent(new CustomEvent(UNREAD_CHANGED_EVENT, { detail: { unreadCount } }))
+}
+
+export async function syncAppBadge(count: number): Promise<void> {
+    if (typeof window === 'undefined') return
+    const safeCount = Math.max(0, Math.floor(count))
+
+    if (isNativeApp()) {
+        try {
+            const { Badge } = await import('@capawesome/capacitor-badge')
+            if (safeCount === 0) {
+                await Badge.clear()
+            } else {
+                await Badge.set({ count: safeCount })
+            }
+        } catch (err) {
+            console.warn('[Native] Failed to sync app icon badge:', err)
+        }
+        return
+    }
+
+    try {
+        const nav = navigator as Navigator & {
+            setAppBadge?: (n?: number) => Promise<void>
+            clearAppBadge?: () => Promise<void>
+        }
+        if (safeCount === 0) {
+            await nav.clearAppBadge?.()
+        } else {
+            await nav.setAppBadge?.(safeCount)
+        }
+    } catch {
+        // Unsupported browser
+    }
 }
 
 export async function hideNativeSplashScreen(): Promise<void> {
@@ -50,6 +91,138 @@ export async function triggerHaptic(type: 'light' | 'medium' | 'success' = 'ligh
     } catch {
         // Ignore
     }
+}
+
+export async function attachNotificationTapListener(
+    onNotificationTap: (payload: { url: string; tripId?: string; type?: string }) => void
+): Promise<() => void> {
+    if (!isNativeApp()) return () => {}
+    try {
+        const { PushNotifications } = await import('@capacitor/push-notifications')
+        const listener = await PushNotifications.addListener(
+            'pushNotificationActionPerformed',
+            (action) => {
+                const data = (action.notification.data || {}) as Record<string, string | undefined>
+                const tripId = data.tripId || undefined
+                const type = data.type || undefined
+                const targetUrl = data.url || (tripId ? `/trips/${tripId}#itinerary` : '/trips')
+                onNotificationTap({ url: targetUrl, tripId, type })
+            }
+        )
+        return () => {
+            void listener.remove()
+        }
+    } catch {
+        return () => {}
+    }
+}
+
+export async function registerNativePush(handlers: {
+    onForegroundNotification?: (data: {
+        title?: string
+        subtitle?: string
+        body?: string
+        url?: string
+        badge?: number
+    }) => void
+}): Promise<() => void> {
+    if (!isNativeApp()) return () => {}
+
+    try {
+        const { PushNotifications } = await import('@capacitor/push-notifications')
+
+        if (getNativePlatform() === 'android') {
+            await PushNotifications.createChannel({
+                id: 'lfg_alerts',
+                name: 'Trip & Activity Alerts',
+                description: 'New activities, schedule updates, and 30-minute activity reminders',
+                importance: 5,
+                visibility: 1,
+                sound: 'default',
+                vibration: true,
+            })
+        }
+
+        const permStatus = await PushNotifications.checkPermissions()
+        let receive = permStatus.receive
+        if (receive === 'prompt' || receive === 'prompt-with-rationale') {
+            const req = await PushNotifications.requestPermissions()
+            receive = req.receive
+        }
+
+        if (receive !== 'granted') {
+            return () => {}
+        }
+
+        const regListener = await PushNotifications.addListener('registration', async (token) => {
+            try {
+                localStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token.value)
+                await fetch('/api/devices', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token: token.value,
+                        platform: getNativePlatform(),
+                    }),
+                })
+            } catch (err) {
+                console.error('[Native] Failed to register push token:', err)
+            }
+        })
+
+        const errListener = await PushNotifications.addListener('registrationError', (err) => {
+            console.error('[Native] Push registration error:', err)
+        })
+
+        const recvListener = await PushNotifications.addListener(
+            'pushNotificationReceived',
+            (notification) => {
+                const data = (notification.data || {}) as Record<string, string | undefined>
+                const badgeNum = data.badge ? Number(data.badge) : undefined
+                if (badgeNum !== undefined && !Number.isNaN(badgeNum)) {
+                    void syncAppBadge(badgeNum)
+                }
+                notifyUnreadChanged(badgeNum)
+                void triggerHaptic('light')
+                handlers.onForegroundNotification?.({
+                    title: data.title || notification.title,
+                    subtitle: data.subtitle,
+                    body: notification.body,
+                    url: data.url,
+                    badge: badgeNum,
+                })
+            }
+        )
+
+        await PushNotifications.register()
+
+        return () => {
+            void regListener.remove()
+            void errListener.remove()
+            void recvListener.remove()
+        }
+    } catch (err) {
+        console.warn('[Native] Push notifications unavailable:', err)
+        return () => {}
+    }
+}
+
+export async function unregisterNativePush(): Promise<void> {
+    if (typeof window === 'undefined') return
+    const savedToken = localStorage.getItem(PUSH_TOKEN_STORAGE_KEY)
+    if (savedToken) {
+        try {
+            await fetch('/api/devices', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: savedToken }),
+            })
+        } catch {
+            // Best effort during logout
+        }
+        localStorage.removeItem(PUSH_TOKEN_STORAGE_KEY)
+    }
+    await syncAppBadge(0)
 }
 
 export async function nativeSocialLogin(

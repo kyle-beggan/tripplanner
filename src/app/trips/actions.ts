@@ -2,6 +2,12 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { getTripActionContext, sortActivitiesByTime } from '@/utils/trip-auth'
+import {
+    formatActivityDateShort,
+    formatActivityTime12h,
+    getAdminSupabase,
+    notifyUsersForActivity,
+} from '@/lib/notifications'
 import { revalidatePath } from 'next/cache'
 import { differenceInDays } from 'date-fns'
 
@@ -280,7 +286,7 @@ export async function addCustomLodgingToLeg(tripId: string, legIndex: number, lo
 
 export async function addActivityToLegSchedule(tripId: string, legIndex: number, date: string, time: string, title: string, place?: any, cost?: number, locationName?: string, venmoLink?: string) {
     const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
-        tripSelect: 'owner_id, locations',
+        tripSelect: 'owner_id, name, locations',
         includeProfile: true,
         includeParticipant: true
     })
@@ -349,6 +355,41 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
             success: false, 
             message: 'Permission denied: Attendees must RSVP "I\'m in" to add activities. RLS policy might be blocking the update.' 
         }
+    }
+
+    // Notify all users who have RSVP'd "going" to the trip (excluding the person adding it)
+    try {
+        const queryClient = getAdminSupabase() || supabase
+        const { data: goingParticipants } = await queryClient
+            .from('trip_participants')
+            .select('user_id')
+            .eq('trip_id', tripId)
+            .eq('status', 'going')
+
+        const recipientUserIds = (goingParticipants || [])
+            .map((p: { user_id: string }) => p.user_id)
+            .filter((uid: string) => uid && uid !== user.id)
+
+        if (recipientUserIds.length > 0) {
+            const tripName = trip.name || 'Your Trip'
+            const whenText = `${formatActivityDateShort(date)} at ${formatActivityTime12h(time)}`
+            await notifyUsersForActivity({
+                recipientUserIds,
+                tripId,
+                tripName,
+                type: 'activity_added',
+                title: 'New Activity Added',
+                subtitle: tripName,
+                body: `"${title}" on ${whenText}${locationName ? ` — ${locationName}` : ''}`,
+                activityTitle: title,
+                date,
+                time,
+                locationName,
+                estimatedCost: cost,
+            })
+        }
+    } catch (notifyErr) {
+        console.error('[addActivityToLegSchedule] Notification error:', notifyErr)
     }
 
     revalidatePath(`/trips/${tripId}`)
@@ -892,7 +933,7 @@ export async function updateActivityInLegSchedule(
     }
 ) {
     const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
-        tripSelect: 'owner_id, locations',
+        tripSelect: 'owner_id, name, locations',
         includeProfile: true
     })
 
@@ -925,9 +966,43 @@ export async function updateActivityInLegSchedule(
         return { success: false, message: 'Only the activity creator, trip owner, or admin can edit this activity.' }
     }
 
-    const timeChanged = activity.time !== updatedData.time
+    const prevTime = activity.time
+    const prevDescription = activity.description
+    const prevCost = activity.estimated_cost
+    const prevLocation = activity.location_name
+    const prevVenmo = activity.venmo_link
+
+    const timeChanged = prevTime !== updatedData.time
     const newDateStr = updatedData.date ? updatedData.date.split('T')[0] : originalDateStr
     const dateChanged = Boolean(newDateStr && newDateStr !== originalDateStr)
+
+    const changeSummary: string[] = []
+    if (prevDescription !== updatedData.description) {
+        changeSummary.push(`Title changed to "${updatedData.description}"`)
+    }
+    if (dateChanged) {
+        changeSummary.push(`Date moved to ${formatActivityDateShort(newDateStr)}`)
+    }
+    if (timeChanged) {
+        changeSummary.push(`Time changed to ${formatActivityTime12h(updatedData.time)} ET`)
+    }
+    if ((prevLocation || '') !== (updatedData.locationName || '')) {
+        changeSummary.push(
+            updatedData.locationName
+                ? `Location updated to ${updatedData.locationName}`
+                : 'Location removed'
+        )
+    }
+    if ((prevCost ?? null) !== (updatedData.estimatedCost ?? null)) {
+        changeSummary.push(
+            updatedData.estimatedCost && updatedData.estimatedCost > 0
+                ? `Estimated cost updated to $${updatedData.estimatedCost.toFixed(2)}`
+                : 'Estimated cost updated to free'
+        )
+    }
+    if ((prevVenmo || '') !== (updatedData.venmoLink || '')) {
+        changeSummary.push('Payment link updated')
+    }
 
     // Update the activity fields
     activity.time = updatedData.time
@@ -963,6 +1038,34 @@ export async function updateActivityInLegSchedule(
         .eq('id', tripId)
 
     if (error) return { success: false, message: error.message }
+
+    // Notify all users registered for this activity (excluding the editor) if details changed
+    try {
+        const registeredIds = Array.isArray(activity.participants)
+            ? (activity.participants as string[]).filter((uid) => uid && uid !== user.id)
+            : []
+
+        if (changeSummary.length > 0 && registeredIds.length > 0) {
+            const tripName = trip.name || 'Your Trip'
+            await notifyUsersForActivity({
+                recipientUserIds: registeredIds,
+                tripId,
+                tripName,
+                type: 'activity_updated',
+                title: 'Activity Updated',
+                subtitle: tripName,
+                body: `"${activity.description}": ${changeSummary.join(' • ')}`,
+                activityTitle: activity.description,
+                date: newDateStr,
+                time: activity.time,
+                locationName: activity.location_name,
+                estimatedCost: activity.estimated_cost,
+                changeSummary,
+            })
+        }
+    } catch (notifyErr) {
+        console.error('[updateActivityInLegSchedule] Notification error:', notifyErr)
+    }
 
     revalidatePath(`/trips/${tripId}`)
     return { success: true }
