@@ -208,6 +208,27 @@ export default function ActivityDetailsModal({
                     </button>
                 </div>
 
+                {/* RSVP Notice for Non-RSVP'd Viewers */}
+                {userId && !isUserGoing && (
+                    <div className="px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3">
+                        <p className="text-xs font-medium text-amber-900 flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                            <span>View-only preview — RSVP to this trip first to register for activities.</span>
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                void triggerHaptic('light')
+                                onClose()
+                                window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
+                            }}
+                            className="shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                        >
+                            RSVP Now
+                        </button>
+                    </div>
+                )}
+
                 {/* Tabs */}
                 <div className="px-6 py-4">
                     <div className="flex p-1 bg-gray-100 rounded-xl">
@@ -419,14 +440,16 @@ export default function ActivityDetailsModal({
                                                 sizes="(max-width: 640px) 50vw, 200px"
                                                 className="object-cover transition-transform group-hover:scale-110 duration-500"
                                             />
-                                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                                <button
-                                                    onClick={() => handleRemovePhoto(url)}
-                                                    className="p-2 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-red-500 transition-colors"
-                                                >
-                                                    <Trash2 className="w-5 h-5" />
-                                                </button>
-                                            </div>
+                                            {(isUserGoing || isAdminOrOwner) && (
+                                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                    <button
+                                                        onClick={() => handleRemovePhoto(url)}
+                                                        className="p-2 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-red-500 transition-colors"
+                                                    >
+                                                        <Trash2 className="w-5 h-5" />
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     ))}
                                 </div>
@@ -434,13 +457,19 @@ export default function ActivityDetailsModal({
                                 <div className="flex flex-col items-center justify-center py-16 text-center bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
                                     <ImageIcon className="w-12 h-12 text-gray-300 mb-4" />
                                     <p className="text-gray-900 font-bold">No photos yet</p>
-                                    <p className="text-sm text-gray-500 mt-1">Be the first to share a memory from this activity!</p>
-                                    <button
-                                        onClick={() => fileInputRef.current?.click()}
-                                        className="mt-6 text-indigo-600 font-bold text-sm hover:text-indigo-800 flex items-center gap-1 bg-white px-4 py-2 rounded-full shadow-sm ring-1 ring-indigo-100"
-                                    >
-                                        <Plus className="w-4 h-4" /> Click to upload
-                                    </button>
+                                    <p className="text-sm text-gray-500 mt-1">
+                                        {isUserGoing || isAdminOrOwner
+                                            ? 'Be the first to share a memory from this activity!'
+                                            : 'RSVP to this trip to share photos from this activity.'}
+                                    </p>
+                                    {(isUserGoing || isAdminOrOwner) && (
+                                        <button
+                                            onClick={() => fileInputRef.current?.click()}
+                                            className="mt-6 text-indigo-600 font-bold text-sm hover:text-indigo-800 flex items-center gap-1 bg-white px-4 py-2 rounded-full shadow-sm ring-1 ring-indigo-100"
+                                        >
+                                            <Plus className="w-4 h-4" /> Click to upload
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>

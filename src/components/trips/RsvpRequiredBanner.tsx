@@ -16,7 +16,7 @@ export default function RsvpRequiredBanner({ status }: RsvpRequiredBannerProps) 
     }
 
     return (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
                     <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">

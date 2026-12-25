@@ -159,7 +159,6 @@ export default function TripLegItem({
     const [editingActivity, setEditingActivity] = useState<{ date: string, index?: number, data: ScheduledActivity } | null>(null)
     const [viewingActivity, setViewingActivity] = useState<{ dayDate: string, index: number, data: ScheduledActivity } | null>(null)
     const isAdminOrOwner = isEditable // matches the logic in page.tsx where isEditable = isOwner || isAdmin
-    const canInteractWithActivities = isUserGoing || isAdminOrOwner
 
     const promptRsvp = (message = 'RSVP to this trip first to register for activities.') => {
         void triggerHaptic('light')
@@ -396,10 +395,6 @@ export default function TripLegItem({
                                         isAdminOrOwner={isAdminOrOwner}
                                         isUserGoing={isUserGoing}
                                         onActivityClick={(dayDate, index, activity) => {
-                                            if (!canInteractWithActivities) {
-                                                promptRsvp()
-                                                return
-                                            }
                                             setViewingActivity({
                                                 dayDate,
                                                 index,
@@ -467,23 +462,15 @@ export default function TripLegItem({
                                                                         })()}
                                                                     </div>
                                                                     <div className={`relative z-10 mt-2 sm:mt-1.5 w-2 h-2 rounded-full ring-4 ring-white transition-colors ${isParticipating ? 'bg-green-500' : 'bg-indigo-200 group-hover:bg-indigo-600'}`} />
-                                                                    <div className={`flex-1 min-w-0 rounded-lg p-2 sm:p-3 transition-colors border ${isParticipating
-                                                                        ? 'bg-green-50 border-green-100 hover:bg-green-100/80 cursor-pointer'
-                                                                        : canInteractWithActivities
-                                                                            ? 'bg-gray-50 border-transparent group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md cursor-pointer'
-                                                                            : 'bg-gray-50/80 border-gray-100 cursor-default'
+                                                                    <div className={`flex-1 min-w-0 rounded-lg p-2 sm:p-3 transition-colors border cursor-pointer ${isParticipating
+                                                                        ? 'bg-green-50 border-green-100 hover:bg-green-100/80'
+                                                                        : 'bg-gray-50 border-transparent group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md'
                                                                         }`}
-                                                                        onClick={() => {
-                                                                            if (!canInteractWithActivities) {
-                                                                                promptRsvp()
-                                                                                return
-                                                                            }
-                                                                            setViewingActivity({
-                                                                                dayDate: day.date,
-                                                                                index: iIdx,
-                                                                                data: item
-                                                                            })
-                                                                        }}
+                                                                        onClick={() => setViewingActivity({
+                                                                            dayDate: day.date,
+                                                                            index: iIdx,
+                                                                            data: item
+                                                                        })}
                                                                     >
                                                                         <div className="flex flex-col sm:flex-row justify-between items-start gap-4 w-full">
                                                                             {/* Left Side: Name and Directions (Rows 1 & 2 on mobile) */}
