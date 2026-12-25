@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2, Lock } from 'lucide-react'
+import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO, isAfter } from 'date-fns'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
@@ -22,6 +22,7 @@ interface ScheduledActivity {
     estimated_cost?: number
     location_name?: string
     venmo_link?: string
+    url?: string
     participants?: string[]
     creator_id?: string
 }
@@ -188,7 +189,8 @@ export default function TripLegItem({
                     description: editingActivity.data.description,
                     estimated_cost: editingActivity.data.estimated_cost,
                     venmo_link: editingActivity.data.venmo_link,
-                    location_name: editingActivity.data.location_name
+                    location_name: editingActivity.data.location_name,
+                    url: editingActivity.data.url
                 }
                 : null,
         [editingActivity]
@@ -478,18 +480,35 @@ export default function TripLegItem({
                                                                                 {/* 1. Activity Name */}
                                                                                 <p className="text-xs sm:text-sm font-bold text-gray-900">{item.description}</p>
 
-                                                                                {/* 2. Directions */}
-                                                                                {item.location_name && (
-                                                                                    <a
-                                                                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location_name)}`}
-                                                                                        target="_blank"
-                                                                                        rel="noopener noreferrer"
-                                                                                        className="inline-flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 hover:text-indigo-800 hover:underline"
-                                                                                        onClick={(e) => e.stopPropagation()}
-                                                                                    >
-                                                                                        <MapPin className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                                                                                        <span className="truncate">Get Directions</span>
-                                                                                    </a>
+                                                                                {/* 2. Directions & Website URL */}
+                                                                                {(item.location_name || item.url) && (
+                                                                                    <div className="flex flex-wrap items-center gap-3">
+                                                                                        {item.location_name && (
+                                                                                            <a
+                                                                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location_name)}`}
+                                                                                                target="_blank"
+                                                                                                rel="noopener noreferrer"
+                                                                                                className="inline-flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 hover:text-indigo-800 hover:underline"
+                                                                                                onClick={(e) => e.stopPropagation()}
+                                                                                            >
+                                                                                                <MapPin className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                                                                                                <span className="truncate">Get Directions</span>
+                                                                                            </a>
+                                                                                        )}
+                                                                                        {item.url && (
+                                                                                            <a
+                                                                                                href={item.url}
+                                                                                                target="_blank"
+                                                                                                rel="noopener noreferrer"
+                                                                                                className="inline-flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 hover:text-indigo-800 hover:underline font-medium"
+                                                                                                onClick={(e) => e.stopPropagation()}
+                                                                                            >
+                                                                                                <Globe className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                                                                                                <span>Website</span>
+                                                                                                <ExternalLink className="h-2.5 w-2.5" />
+                                                                                            </a>
+                                                                                        )}
+                                                                                    </div>
                                                                                 )}
                                                                             </div>
 

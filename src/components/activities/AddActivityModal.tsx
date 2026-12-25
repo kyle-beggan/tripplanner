@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/utils/supabase/client'
-import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigation, Check, ExternalLink } from 'lucide-react'
+import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigation, Check, ExternalLink, Globe } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO } from 'date-fns'
 import { addActivityToLegSchedule, updateActivityInLegSchedule, createNewActivityCategory } from '@/app/trips/actions'
 import { toast } from 'sonner'
@@ -19,6 +19,7 @@ interface Place {
     displayName: { text: string }
     formattedAddress: string
     googleMapsUri?: string
+    websiteUri?: string
 }
 
 interface AddActivityModalProps {
@@ -41,6 +42,7 @@ interface AddActivityModalProps {
         estimated_cost?: number
         venmo_link?: string
         location_name?: string
+        url?: string
     } | null
 }
 
@@ -72,6 +74,7 @@ export default function AddActivityModal({
     const [customTime, setCustomTime] = useState('12:00')
     const [customCost, setCustomCost] = useState('')
     const [customVenmoLink, setCustomVenmoLink] = useState('')
+    const [customUrl, setCustomUrl] = useState('')
 
     // Find Activities State
     const [selectedCategory, setSelectedCategory] = useState<Activity | null>(null)
@@ -163,6 +166,7 @@ export default function AddActivityModal({
                 setCustomTime(initialActivityData.time)
                 setCustomCost(initialActivityData.estimated_cost?.toString() || '')
                 setCustomVenmoLink(initialActivityData.venmo_link || '')
+                setCustomUrl(initialActivityData.url || '')
                 setActiveTab('custom')
             } else {
                 setCustomTitle('')
@@ -170,6 +174,7 @@ export default function AddActivityModal({
                 setCustomTime('12:00')
                 setCustomCost('')
                 setCustomVenmoLink('')
+                setCustomUrl('')
                 setSelectedCategory(null)
                 setPlaces([])
                 setError(null)
@@ -223,9 +228,10 @@ export default function AddActivityModal({
         const time = customTime
         const cost = customCost ? Number(customCost) : undefined
         const venmoLink = customVenmoLink
+        const url = customUrl.trim() || undefined
 
         if (!title || !date) {
-            toast.error('Phase specify title and date')
+            toast.error('Please specify title and date')
             return
         }
 
@@ -237,7 +243,8 @@ export default function AddActivityModal({
                 date,
                 time,
                 estimated_cost: cost,
-                venmo_link: venmoLink
+                venmo_link: venmoLink,
+                url
             })
             onClose()
             return
@@ -260,7 +267,8 @@ export default function AddActivityModal({
                         description: title,
                         estimatedCost: cost,
                         locationName: location,
-                        venmoLink
+                        venmoLink,
+                        url
                     }
                 )
                 if (result.success) {
@@ -281,7 +289,8 @@ export default function AddActivityModal({
                     activeTab === 'find' ? selectedPlace : undefined,
                     cost,
                     location,
-                    venmoLink
+                    venmoLink,
+                    url
                 )
 
                 if (result.success) {
@@ -421,6 +430,19 @@ export default function AddActivityModal({
                                             onChange={(e) => setCustomCost(e.target.value)}
                                             placeholder="0.00"
                                             className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Website / Ticket URL (optional)</label>
+                                    <div className="relative">
+                                        <Globe className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                                        <input
+                                            type="url"
+                                            value={customUrl}
+                                            onChange={(e) => setCustomUrl(e.target.value)}
+                                            placeholder="https://example.com"
+                                            className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-sm"
                                         />
                                     </div>
                                 </div>
@@ -566,6 +588,7 @@ export default function AddActivityModal({
                                                     key={place.id}
                                                     onClick={() => {
                                                         setSelectedPlace(place)
+                                                        setCustomUrl(place.websiteUri || '')
                                                         setSubView('schedule')
                                                     }}
                                                     className="w-full flex items-start gap-4 p-4 rounded-xl border border-gray-100 bg-gray-50 hover:bg-white hover:border-indigo-200 hover:shadow-md transition-all text-left group"
@@ -646,6 +669,19 @@ export default function AddActivityModal({
                                                 value={customCost}
                                                 onChange={(e) => setCustomCost(e.target.value)}
                                                 placeholder="0.00"
+                                                className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Website / Ticket URL (optional)</label>
+                                        <div className="relative">
+                                            <Globe className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                                            <input
+                                                type="url"
+                                                value={customUrl}
+                                                onChange={(e) => setCustomUrl(e.target.value)}
+                                                placeholder="https://example.com"
                                                 className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
                                             />
                                         </div>

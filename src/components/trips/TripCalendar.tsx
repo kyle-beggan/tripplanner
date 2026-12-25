@@ -31,6 +31,8 @@ import {
     Navigation,
     Lock,
     Calendar,
+    Globe,
+    ExternalLink,
 } from 'lucide-react'
 import { triggerHaptic } from '@/lib/native'
 import { getDirectionsUrl } from '@/lib/mobile-utils'
@@ -41,6 +43,7 @@ interface ScheduledActivity {
     estimated_cost?: number
     location_name?: string
     venmo_link?: string
+    url?: string
     participants?: string[]
     creator_id?: string
 }
@@ -610,27 +613,47 @@ export default function TripCalendar({
                                                                 {activity.description}
                                                             </p>
 
-                                                            {activity.location_name && (
-                                                                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-600">
-                                                                    <span className="inline-flex items-center gap-1 min-w-0">
-                                                                        <MapPin className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                                                                        <span className="truncate">{activity.location_name}</span>
-                                                                    </span>
-                                                                    <a
-                                                                        href={getDirectionsUrl({
-                                                                            address: activity.location_name,
-                                                                        })}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation()
-                                                                            void triggerHaptic('light')
-                                                                        }}
-                                                                        className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-800 hover:underline shrink-0"
-                                                                    >
-                                                                        <Navigation className="h-3 w-3" />
-                                                                        Directions
-                                                                    </a>
+                                                            {(activity.location_name || activity.url) && (
+                                                                <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-xs text-gray-600">
+                                                                    {activity.location_name && (
+                                                                        <>
+                                                                            <span className="inline-flex items-center gap-1 min-w-0">
+                                                                                <MapPin className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                                                                                <span className="truncate">{activity.location_name}</span>
+                                                                            </span>
+                                                                            <a
+                                                                                href={getDirectionsUrl({
+                                                                                    address: activity.location_name,
+                                                                                })}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation()
+                                                                                    void triggerHaptic('light')
+                                                                                }}
+                                                                                className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-800 hover:underline shrink-0"
+                                                                            >
+                                                                                <Navigation className="h-3 w-3" />
+                                                                                Directions
+                                                                            </a>
+                                                                        </>
+                                                                    )}
+                                                                    {activity.url && (
+                                                                        <a
+                                                                            href={activity.url}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation()
+                                                                                void triggerHaptic('light')
+                                                                            }}
+                                                                            className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-800 hover:underline shrink-0"
+                                                                        >
+                                                                            <Globe className="h-3 w-3" />
+                                                                            Website
+                                                                            <ExternalLink className="h-2.5 w-2.5" />
+                                                                        </a>
+                                                                    )}
                                                                 </div>
                                                             )}
 

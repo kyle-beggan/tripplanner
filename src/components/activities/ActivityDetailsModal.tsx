@@ -17,7 +17,8 @@ import {
     MessageSquare,
     Pencil,
     Navigation,
-    Lock
+    Lock,
+    Globe
 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { toast } from 'sonner'
@@ -50,6 +51,7 @@ interface ActivityDetailsModalProps {
         location_name?: string
         estimated_cost?: number
         venmo_link?: string
+        url?: string
         participants?: string[]
         photos?: string[]
         creator_id?: string
@@ -322,6 +324,26 @@ export default function ActivityDetailsModal({
                                     )}
                                 </div>
                             </div>
+
+                            {activity.url && (
+                                <div className="p-4 bg-blue-50 rounded-xl border border-blue-100 flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2 text-blue-700 font-semibold text-sm mb-0.5">
+                                            <Globe className="w-4 h-4 shrink-0" /> Website / Link
+                                        </div>
+                                        <p className="text-xs text-blue-900/80 truncate">{activity.url}</p>
+                                    </div>
+                                    <a
+                                        href={activity.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={() => void triggerHaptic('light')}
+                                        className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 transition-colors"
+                                    >
+                                        Open Link <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
+                                </div>
+                            )}
 
                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
                                 <div>

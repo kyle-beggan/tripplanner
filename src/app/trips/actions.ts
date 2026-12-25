@@ -284,7 +284,22 @@ export async function addCustomLodgingToLeg(tripId: string, legIndex: number, lo
     return { success: true }
 }
 
-export async function addActivityToLegSchedule(tripId: string, legIndex: number, date: string, time: string, title: string, place?: any, cost?: number, locationName?: string, venmoLink?: string) {
+function normalizeActivityUrl(raw?: string): string | undefined {
+    const trimmed = raw?.trim()
+    if (!trimmed) return undefined
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    try {
+        const parsed = new URL(candidate)
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.toString()
+        }
+    } catch {
+        return undefined
+    }
+    return undefined
+}
+
+export async function addActivityToLegSchedule(tripId: string, legIndex: number, date: string, time: string, title: string, place?: any, cost?: number, locationName?: string, venmoLink?: string, url?: string) {
     const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
         tripSelect: 'owner_id, name, locations',
         includeProfile: true,
@@ -326,12 +341,14 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
     if (!daySchedule.activities) daySchedule.activities = []
 
     // Add activity
+    const normalizedUrl = normalizeActivityUrl(url || place?.websiteUri)
     const newActivity = {
         time,
         description: title,
         location_name: locationName,
         estimated_cost: cost,
         venmo_link: venmoLink,
+        url: normalizedUrl,
         google_place_id: place?.id,
         google_maps_uri: place?.googleMapsUri,
         participants: [],
@@ -929,7 +946,8 @@ export async function updateActivityInLegSchedule(
         description: string,
         estimatedCost?: number,
         locationName?: string,
-        venmoLink?: string
+        venmoLink?: string,
+        url?: string
     }
 ) {
     const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
@@ -971,6 +989,8 @@ export async function updateActivityInLegSchedule(
     const prevCost = activity.estimated_cost
     const prevLocation = activity.location_name
     const prevVenmo = activity.venmo_link
+    const prevUrl = activity.url
+    const normalizedUrl = normalizeActivityUrl(updatedData.url)
 
     const timeChanged = prevTime !== updatedData.time
     const newDateStr = updatedData.date ? updatedData.date.split('T')[0] : originalDateStr
@@ -1003,6 +1023,9 @@ export async function updateActivityInLegSchedule(
     if ((prevVenmo || '') !== (updatedData.venmoLink || '')) {
         changeSummary.push('Payment link updated')
     }
+    if ((prevUrl || '') !== (normalizedUrl || '')) {
+        changeSummary.push(normalizedUrl ? 'Website URL updated' : 'Website URL removed')
+    }
 
     // Update the activity fields
     activity.time = updatedData.time
@@ -1010,6 +1033,7 @@ export async function updateActivityInLegSchedule(
     activity.estimated_cost = updatedData.estimatedCost
     activity.location_name = updatedData.locationName
     activity.venmo_link = updatedData.venmoLink
+    activity.url = normalizedUrl
 
     if (dateChanged) {
         // Move activity from original day to the new day

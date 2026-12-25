@@ -9,6 +9,7 @@ interface ScheduledActivity {
     description: string
     estimated_cost?: number
     location_name?: string
+    url?: string
 }
 
 interface DailySchedule {
@@ -89,7 +90,8 @@ export default function LegItineraryBuilder({
                     time: activity.time,
                     description: activity.description,
                     location_name: activity.location_name,
-                    estimated_cost: activity.estimated_cost
+                    estimated_cost: activity.estimated_cost,
+                    url: activity.url
                 }
                 const nextActivities = [...s.activities, newActivity]
                 // Sort activities by time
