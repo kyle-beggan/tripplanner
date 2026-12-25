@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink } from 'lucide-react'
+import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink, CloudSun } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO, isAfter } from 'date-fns'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
@@ -15,6 +15,7 @@ const AddActivityModal = dynamic(() => import('@/components/activities/AddActivi
 const ActivityDetailsModal = dynamic(() => import('@/components/activities/ActivityDetailsModal'), { ssr: false })
 const ConfirmationModal = dynamic(() => import('@/components/ui/ConfirmationModal'), { ssr: false })
 const TripCalendar = dynamic(() => import('@/components/trips/TripCalendar'), { ssr: false })
+const TripWeatherSection = dynamic(() => import('@/components/trips/TripWeatherSection'), { ssr: false })
 
 interface ScheduledActivity {
     time: string
@@ -96,7 +97,7 @@ export default function TripLegItem({
 }: TripLegItemProps) {
     const router = useRouter()
     const [loadingActivity, setLoadingActivity] = useState<{ dayIdx: number, actIdx: number } | null>(null)
-    const [activeTab, setActiveTab] = useState<'schedule' | 'lodging'>('schedule')
+    const [activeTab, setActiveTab] = useState<'schedule' | 'lodging' | 'weather'>('schedule')
     const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list')
     const [searchModalOpen, setSearchModalOpen] = useState(false)
     const [activitySearchOpen, setActivitySearchOpen] = useState(false)
@@ -339,7 +340,7 @@ export default function TripLegItem({
                         <button
                             id={legIndex === 0 ? "walkthrough-lodging-tab" : undefined}
                             onClick={() => setActiveTab('lodging')}
-                            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-[11px] sm:text-sm font-medium rounded-lg transition-all ${activeTab === 'lodging'
+                            className={`flex-1 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 text-[11px] sm:text-sm font-medium rounded-lg transition-all ${activeTab === 'lodging'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
@@ -347,11 +348,21 @@ export default function TripLegItem({
                             <Home className="h-4 w-4" />
                             Lodging
                             {leg.lodging && leg.lodging.length > 0 && (
-                                <span className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded-full ${activeTab === 'lodging' ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-200 text-gray-600'
+                                <span className={`ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full ${activeTab === 'lodging' ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-200 text-gray-600'
                                     }`}>
                                     {leg.lodging.length}
                                 </span>
                             )}
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('weather')}
+                            className={`flex-1 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 text-[11px] sm:text-sm font-medium rounded-lg transition-all ${activeTab === 'weather'
+                                ? 'bg-white text-indigo-600 shadow-sm'
+                                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                                }`}
+                        >
+                            <CloudSun className="h-4 w-4" />
+                            Local Weather
                         </button>
                     </div>
 
@@ -950,6 +961,12 @@ export default function TripLegItem({
                                         onAdd={() => router.refresh()}
                                     />
                                 )}
+                            </div>
+                        )}
+
+                        {activeTab === 'weather' && (
+                            <div className="animate-in fade-in duration-300 slide-in-from-bottom-2">
+                                <TripWeatherSection tripId={tripId} legIndex={legIndex} />
                             </div>
                         )}
 
