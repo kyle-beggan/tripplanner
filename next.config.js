@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    serverExternalPackages: ['firebase-admin'],
     experimental: {
         optimizePackageImports: ['@headlessui/react', 'lucide-react', 'date-fns'],
     },
