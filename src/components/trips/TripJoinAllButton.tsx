@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, CheckCheck, Loader2, Plus, X } from 'lucide-react'
+import { Loader2, Lock, Plus, X } from 'lucide-react'
 import { joinAllTripActivities, unjoinAllTripActivities } from '@/app/trips/actions'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -64,25 +64,37 @@ export default function TripJoinAllButton({ tripId, joinedCount, totalCount, isU
     return (
         <div className="flex items-center gap-2">
             {!isFullyJoined && (
-                <button
-                    onClick={handleJoinAll}
-                    disabled={loading || !isUserGoing}
-                    title={!isUserGoing ? "You must RSVP for this trip before you can join activities." : undefined}
-                    className={`
-                        inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] sm:text-xs font-medium rounded-full transition-all whitespace-nowrap
-                        ${isUserGoing 
-                            ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm hover:shadow active:scale-95' 
-                            : 'bg-gray-200 text-gray-400 cursor-not-allowed'}
-                        ${loading ? 'opacity-70 cursor-wait' : ''}
-                    `}
-                >
-                    {loading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                        <Plus className="w-3.5 h-3.5" />
-                    )}
-                    {joinedCount > 0 ? 'Join Remaining' : 'Join All Activities'}
-                </button>
+                !isUserGoing ? (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            void triggerHaptic('light')
+                            toast.info('RSVP to this trip first to join activities.')
+                            window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] sm:text-xs font-semibold rounded-full transition-all whitespace-nowrap bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-95"
+                    >
+                        <Lock className="w-3.5 h-3.5" />
+                        RSVP to Join Activities
+                    </button>
+                ) : (
+                    <button
+                        onClick={handleJoinAll}
+                        disabled={loading}
+                        className={`
+                            inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] sm:text-xs font-medium rounded-full transition-all whitespace-nowrap
+                            bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm hover:shadow active:scale-95
+                            ${loading ? 'opacity-70 cursor-wait' : ''}
+                        `}
+                    >
+                        {loading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                        )}
+                        {joinedCount > 0 ? 'Join Remaining' : 'Join All Activities'}
+                    </button>
+                )
             )}
 
             {hasJoinedAny && (

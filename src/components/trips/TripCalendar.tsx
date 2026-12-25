@@ -294,14 +294,17 @@ export default function TripCalendar({
                                 {/* Activities List */}
                                 {dayActivities.map((act, actIdx) => {
                                     const isParticipating = userId && act.participants?.includes(userId)
+                                    const canInteract = isUserGoing || isAdminOrOwner
                                     return (
                                         <button
                                             key={actIdx}
                                             onClick={() => onActivityClick(dateStr, actIdx, act)}
-                                            className={`w-full text-left p-1 rounded border shadow-sm transition-all hover:shadow hover:scale-[1.01] flex flex-col gap-0.5 overflow-hidden ${
+                                            className={`w-full text-left p-1 rounded border shadow-sm transition-all flex flex-col gap-0.5 overflow-hidden ${
                                                 isParticipating
-                                                    ? 'bg-green-50/60 hover:bg-green-100/80 border-green-100/80 border-l-2 border-l-green-500 pl-1'
-                                                    : 'bg-white hover:bg-indigo-50/50 border-gray-100 hover:border-indigo-100'
+                                                    ? 'bg-green-50/60 hover:bg-green-100/80 border-green-100/80 border-l-2 border-l-green-500 pl-1 hover:shadow hover:scale-[1.01]'
+                                                    : canInteract
+                                                        ? 'bg-white hover:bg-indigo-50/50 border-gray-100 hover:border-indigo-100 hover:shadow hover:scale-[1.01]'
+                                                        : 'bg-gray-50/80 border-gray-200/70 opacity-85 hover:border-amber-300'
                                             }`}
                                         >
                                             <div className="flex items-center justify-between w-full">

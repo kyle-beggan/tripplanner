@@ -18,6 +18,7 @@ import LiveTripStatus from '@/components/trips/LiveTripStatus'
 import TripHeaderGoingButton from '@/components/trips/TripHeaderGoingButton'
 import TripFloatingNav from '@/components/trips/TripFloatingNav'
 import TripQuickActions from '@/components/trips/TripQuickActions'
+import RsvpRequiredBanner from '@/components/trips/RsvpRequiredBanner'
 
 const TripWalkthrough = dynamic(() => import('@/components/trips/TripWalkthrough'))
 
@@ -434,6 +435,10 @@ export default async function TripDetailsPage({ params }: PageProps) {
                             />
                         )}
                     </div>
+
+                    {user && !isUserGoing && (
+                        <RsvpRequiredBanner status={userParticipation?.status} />
+                    )}
 
                     <TripLegs
                         legs={legs}

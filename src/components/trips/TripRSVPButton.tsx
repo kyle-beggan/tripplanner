@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 
 const TripRSVPModal = dynamic(() => import('./TripRSVPModal'), { ssr: false })
@@ -13,6 +13,12 @@ interface TripRSVPButtonProps {
 export default function TripRSVPButton({ trip, initialData }: TripRSVPButtonProps) {
     const [isModalOpen, setIsModalOpen] = useState(false)
     const status = initialData?.status
+
+    useEffect(() => {
+        const handleOpenRsvp = () => setIsModalOpen(true)
+        window.addEventListener('open-rsvp-modal', handleOpenRsvp)
+        return () => window.removeEventListener('open-rsvp-modal', handleOpenRsvp)
+    }, [])
 
     return (
         <div id="walkthrough-rsvp">

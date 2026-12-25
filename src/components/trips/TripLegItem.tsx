@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2 } from 'lucide-react'
+import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2, Lock } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO, isAfter } from 'date-fns'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import LodgingCard from '@/components/trips/LodgingCard'
+import { triggerHaptic } from '@/lib/native'
 
 const LodgingMap = dynamic(() => import('@/components/trips/LodgingMap'), { ssr: false })
 const LodgingSearchModal = dynamic(() => import('@/components/trips/LodgingSearchModal'), { ssr: false })
@@ -158,6 +159,13 @@ export default function TripLegItem({
     const [editingActivity, setEditingActivity] = useState<{ date: string, index?: number, data: ScheduledActivity } | null>(null)
     const [viewingActivity, setViewingActivity] = useState<{ dayDate: string, index: number, data: ScheduledActivity } | null>(null)
     const isAdminOrOwner = isEditable // matches the logic in page.tsx where isEditable = isOwner || isAdmin
+    const canInteractWithActivities = isUserGoing || isAdminOrOwner
+
+    const promptRsvp = (message = 'RSVP to this trip first to register for activities.') => {
+        void triggerHaptic('light')
+        toast.info(message)
+        window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
+    }
 
     const participantMap = useMemo(() => {
         const map = new Map<string, any>()
@@ -388,6 +396,10 @@ export default function TripLegItem({
                                         isAdminOrOwner={isAdminOrOwner}
                                         isUserGoing={isUserGoing}
                                         onActivityClick={(dayDate, index, activity) => {
+                                            if (!canInteractWithActivities) {
+                                                promptRsvp()
+                                                return
+                                            }
                                             setViewingActivity({
                                                 dayDate,
                                                 index,
@@ -455,15 +467,23 @@ export default function TripLegItem({
                                                                         })()}
                                                                     </div>
                                                                     <div className={`relative z-10 mt-2 sm:mt-1.5 w-2 h-2 rounded-full ring-4 ring-white transition-colors ${isParticipating ? 'bg-green-500' : 'bg-indigo-200 group-hover:bg-indigo-600'}`} />
-                                                                    <div className={`flex-1 min-w-0 rounded-lg p-2 sm:p-3 transition-colors border cursor-pointer ${isParticipating
-                                                                        ? 'bg-green-50 border-green-100 hover:bg-green-100/80'
-                                                                        : 'bg-gray-50 border-transparent group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md'
+                                                                    <div className={`flex-1 min-w-0 rounded-lg p-2 sm:p-3 transition-colors border ${isParticipating
+                                                                        ? 'bg-green-50 border-green-100 hover:bg-green-100/80 cursor-pointer'
+                                                                        : canInteractWithActivities
+                                                                            ? 'bg-gray-50 border-transparent group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md cursor-pointer'
+                                                                            : 'bg-gray-50/80 border-gray-100 cursor-default'
                                                                         }`}
-                                                                        onClick={() => setViewingActivity({
-                                                                            dayDate: day.date,
-                                                                            index: iIdx,
-                                                                            data: item
-                                                                        })}
+                                                                        onClick={() => {
+                                                                            if (!canInteractWithActivities) {
+                                                                                promptRsvp()
+                                                                                return
+                                                                            }
+                                                                            setViewingActivity({
+                                                                                dayDate: day.date,
+                                                                                index: iIdx,
+                                                                                data: item
+                                                                            })
+                                                                        }}
                                                                     >
                                                                         <div className="flex flex-col sm:flex-row justify-between items-start gap-4 w-full">
                                                                             {/* Left Side: Name and Directions (Rows 1 & 2 on mobile) */}
@@ -648,70 +668,92 @@ export default function TripLegItem({
                                                                                     </div>
                                                                                 ) : null}
 
-                                                                                {/* 6. Going or + Join Button */}
+                                                                                {/* 6. Going, + Join, or RSVP to Join Button */}
                                                                                 {userId && (
-                                                                                    <button
-                                                                                        onClick={async (e) => {
-                                                                                            e.stopPropagation()
+                                                                                    !isParticipating && !isUserGoing ? (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation()
+                                                                                                promptRsvp()
+                                                                                            }}
+                                                                                            className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:px-3 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold transition-all shadow-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-95 whitespace-nowrap"
+                                                                                        >
+                                                                                            <Lock className="w-3.5 h-3.5" />
+                                                                                            RSVP to Join
+                                                                                        </button>
+                                                                                    ) : (
+                                                                                        <button
+                                                                                            onClick={async (e) => {
+                                                                                                e.stopPropagation()
+                                                                                                void triggerHaptic('light')
 
-                                                                                            // Optimistic update
-                                                                                            let newParticipants = [...currentParticipants]
-                                                                                            if (isParticipating) {
-                                                                                                newParticipants = newParticipants.filter(id => id !== userId)
-                                                                                            } else {
-                                                                                                newParticipants.push(userId)
-                                                                                            }
+                                                                                                // Optimistic update
+                                                                                                let newParticipants = [...currentParticipants]
+                                                                                                if (isParticipating) {
+                                                                                                    newParticipants = newParticipants.filter(id => id !== userId)
+                                                                                                } else {
+                                                                                                    newParticipants.push(userId)
+                                                                                                }
 
-                                                                                            setOptimisticParticipants(prev => ({
-                                                                                                ...prev,
-                                                                                                [optimisticKey]: newParticipants
-                                                                                            }))
+                                                                                                setOptimisticParticipants(prev => ({
+                                                                                                    ...prev,
+                                                                                                    [optimisticKey]: newParticipants
+                                                                                                }))
 
-                                                                                            if (loadingActivity) return
-                                                                                            setLoadingActivity({ dayIdx: dIdx, actIdx: iIdx })
+                                                                                                if (loadingActivity) return
+                                                                                                setLoadingActivity({ dayIdx: dIdx, actIdx: iIdx })
 
-                                                                                            try {
-                                                                                                await toggleActivityParticipation(tripId, legIndex, day.date, iIdx)
-                                                                                                router.refresh()
-                                                                                            } catch (error) {
-                                                                                                console.error('Failed to toggle participation', error)
-                                                                                                toast.error('Failed to update participation')
-                                                                                                setOptimisticParticipants(prev => {
-                                                                                                    const copy = { ...prev }
-                                                                                                    delete copy[optimisticKey]
-                                                                                                    return copy
-                                                                                                })
-                                                                                            } finally {
-                                                                                                setLoadingActivity(null)
-                                                                                            }
-                                                                                        }}
-                                                                                        disabled={!!loadingActivity || (!isParticipating && !isUserGoing)}
-                                                                                        title={!isParticipating && !isUserGoing ? "You must RSVP for this trip before you can join activities." : undefined}
-                                                                                        className={`
-                                                                                            w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:px-2.5 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold transition-all shadow-sm
-                                                                                            ${isParticipating
-                                                                                                ? 'bg-green-100 text-green-700 border border-green-200 hover:bg-red-50 hover:text-red-600 hover:border-red-100'
-                                                                                                : (!isParticipating && !isUserGoing)
-                                                                                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
+                                                                                                try {
+                                                                                                    const res = await toggleActivityParticipation(tripId, legIndex, day.date, iIdx)
+                                                                                                    if (res && !res.success) {
+                                                                                                        toast.error(res.message || 'Failed to update participation')
+                                                                                                        setOptimisticParticipants(prev => {
+                                                                                                            const copy = { ...prev }
+                                                                                                            delete copy[optimisticKey]
+                                                                                                            return copy
+                                                                                                        })
+                                                                                                    } else {
+                                                                                                        void triggerHaptic('success')
+                                                                                                        router.refresh()
+                                                                                                    }
+                                                                                                } catch (error) {
+                                                                                                    console.error('Failed to toggle participation', error)
+                                                                                                    toast.error('Failed to update participation')
+                                                                                                    setOptimisticParticipants(prev => {
+                                                                                                        const copy = { ...prev }
+                                                                                                        delete copy[optimisticKey]
+                                                                                                        return copy
+                                                                                                    })
+                                                                                                } finally {
+                                                                                                    setLoadingActivity(null)
+                                                                                                }
+                                                                                            }}
+                                                                                            disabled={!!loadingActivity}
+                                                                                            className={`
+                                                                                                w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:px-2.5 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold transition-all shadow-sm
+                                                                                                ${isParticipating
+                                                                                                    ? 'bg-green-100 text-green-700 border border-green-200 hover:bg-red-50 hover:text-red-600 hover:border-red-100'
                                                                                                     : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                                                                                            }
-                                                                                            ${loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? 'cursor-wait' : ''}
-                                                                                        `}
-                                                                                    >
-                                                                                        {loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? (
-                                                                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                                                        ) : isParticipating ? (
-                                                                                            <>
-                                                                                                <Check className="w-3.5 h-3.5" />
-                                                                                                Going
-                                                                                            </>
-                                                                                        ) : (
-                                                                                            <>
-                                                                                                <Plus className="w-3.5 h-3.5" />
-                                                                                                Join Activity
-                                                                                            </>
-                                                                                        )}
-                                                                                    </button>
+                                                                                                }
+                                                                                                ${loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? 'cursor-wait' : ''}
+                                                                                            `}
+                                                                                        >
+                                                                                            {loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? (
+                                                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                                            ) : isParticipating ? (
+                                                                                                <>
+                                                                                                    <Check className="w-3.5 h-3.5" />
+                                                                                                    Going
+                                                                                                </>
+                                                                                            ) : (
+                                                                                                <>
+                                                                                                    <Plus className="w-3.5 h-3.5" />
+                                                                                                    Join Activity
+                                                                                                </>
+                                                                                            )}
+                                                                                        </button>
+                                                                                    )
                                                                                 )}
                                                                             </div>
                                                                         </div>
@@ -818,17 +860,30 @@ export default function TripLegItem({
                                 <div className="flex items-center justify-between">
                                     <h4 className="text-sm font-medium text-gray-900">Where are you staying?</h4>
                                     <button
-                                        onClick={() => setSearchModalOpen(true)}
-                                        disabled={!isUserGoing}
-                                        title={!isUserGoing ? "You must RSVP for this trip before you can add lodging." : undefined}
+                                        onClick={() => {
+                                            if (!isUserGoing && !isAdminOrOwner) {
+                                                promptRsvp('RSVP to this trip first to add your lodging.')
+                                                return
+                                            }
+                                            setSearchModalOpen(true)
+                                        }}
                                         className={`text-xs font-medium flex items-center gap-1 px-3 py-1.5 rounded transition-colors ${
-                                            !isUserGoing 
-                                                ? 'text-gray-400 cursor-not-allowed bg-gray-50' 
+                                            !isUserGoing && !isAdminOrOwner
+                                                ? 'text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100' 
                                                 : 'text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50'
                                         }`}
                                     >
-                                        <Plus className="w-3.5 h-3.5" />
-                                        Add My Lodging
+                                        {!isUserGoing && !isAdminOrOwner ? (
+                                            <>
+                                                <Lock className="w-3.5 h-3.5" />
+                                                RSVP to Add Lodging
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Plus className="w-3.5 h-3.5" />
+                                                Add My Lodging
+                                            </>
+                                        )}
                                     </button>
                                 </div>
 
@@ -861,10 +916,18 @@ export default function TripLegItem({
                                         <BedDouble className="h-8 w-8 text-gray-300 mx-auto mb-3" />
                                         <p className="text-sm text-gray-500 font-medium">No one has shared their lodging yet.</p>
                                         <button
-                                            onClick={() => setSearchModalOpen(true)}
+                                            onClick={() => {
+                                                if (!isUserGoing && !isAdminOrOwner) {
+                                                    promptRsvp('RSVP to this trip first to add your lodging.')
+                                                    return
+                                                }
+                                                setSearchModalOpen(true)
+                                            }}
                                             className="mt-3 text-[11px] sm:text-sm text-indigo-600 font-medium hover:underline"
                                         >
-                                            Let the squad know where you&apos;re staying
+                                            {!isUserGoing && !isAdminOrOwner
+                                                ? 'RSVP to share where you\'re staying'
+                                                : 'Let the squad know where you\'re staying'}
                                         </button>
                                     </div>
                                 )}
