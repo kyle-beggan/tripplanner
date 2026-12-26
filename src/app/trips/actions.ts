@@ -588,8 +588,8 @@ const formatItineraryHTML = (locations: any) => {
         html += `<h3 style="margin: 0 0 4px 0; color: #4f46e5; font-size: 18px; font-weight: 700;">${leg.name || `Leg ${index + 1}`}</h3>`
 
         if (leg.start_date && leg.end_date) {
-            const start = new Date(leg.start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-            const end = new Date(leg.end_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            const start = new Date(`${String(leg.start_date).split('T')[0]}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+            const end = new Date(`${String(leg.end_date).split('T')[0]}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
             html += `<p style="margin: 0 0 16px 0; color: #9ca3af; font-size: 13px; font-weight: 500;">${start} — ${end}</p>`
         }
 
@@ -612,7 +612,7 @@ const formatItineraryHTML = (locations: any) => {
             html += '<div style="font-size: 13px; font-weight: 700; color: #6b7280; text-transform: uppercase; margin-bottom: 12px;">Activities</div>'
             html += '<div style="space-y: 12px;">'
             leg.schedule.forEach((day: any) => {
-                const date = new Date(day.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+                const date = new Date(`${String(day.date).split('T')[0]}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
                 html += `<div style="margin-bottom: 16px;">`
                 html += `<div style="font-size: 14px; font-weight: 700; color: #374151; margin-bottom: 8px; display: flex; align-items: center;">`
                 html += `<span style="width: 8px; height: 8px; background-color: #6366f1; border-radius: 50%; display: inline-block; margin-right: 8px;"></span>${date}`

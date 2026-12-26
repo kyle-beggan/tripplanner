@@ -183,6 +183,16 @@ export default function ActivityDetailsModal({
         return `${displayHour}:${m || '00'} ${ampm}`
     }
 
+    const formatDateLabel = (dateStr: string) => {
+        const part = dateStr.split('T')[0]
+        const [year, month, day] = part.split('-').map(Number)
+        if (!year || !month || !day) return part
+        return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+        })
+    }
+
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
             {/* Backdrop */}
@@ -199,7 +209,7 @@ export default function ActivityDetailsModal({
                     <div>
                         <h2 className="text-xl font-bold text-gray-900 line-clamp-1">{activity.description}</h2>
                         <p className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {formatTime(activity.time)} • {new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                            <Clock className="w-3 h-3" /> {formatTime(activity.time)} • {formatDateLabel(date)}
                         </p>
                     </div>
                     <button

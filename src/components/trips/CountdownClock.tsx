@@ -16,10 +16,16 @@ export default function CountdownClock({ startDate, isCompact }: CountdownClockP
         seconds: number
     } | null>(null)
 
-    const formattedStartDate = useMemo(
-        () => new Date(startDate).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }),
-        [startDate]
-    )
+    const formattedStartDate = useMemo(() => {
+        const part = startDate.split('T')[0]
+        const [year, month, day] = part.split('-').map(Number)
+        if (!year || !month || !day) return part
+        return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+        })
+    }, [startDate])
 
     useEffect(() => {
         const startMs = new Date(startDate).getTime()
