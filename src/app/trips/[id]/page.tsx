@@ -334,7 +334,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                 <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
                             </div>
                         </div>
-                        <div className="mt-4 flex flex-wrap items-center gap-2 md:ml-4 md:mt-0">
+                        <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2 md:ml-4 md:mt-0">
                             <TripRSVPButton
                                 trip={rsvpTrip}
                                 initialData={userParticipation}
@@ -373,7 +373,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                             {isOwner && (
                                 <Link
                                     href={`/trips/${trip.id}/edit`}
-                                    className="inline-flex items-center rounded-xl bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50 active:scale-95 transition-all whitespace-nowrap"
+                                    className="inline-flex items-center rounded-xl bg-white px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-200 hover:bg-gray-50 active:scale-95 transition-all whitespace-nowrap"
                                 >
                                     Edit Trip
                                 </Link>
@@ -437,7 +437,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                 </section>
 
                 {/* Itinerary Section */}
-                <section id="itinerary" className="bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl p-4 sm:p-6">
+                <section id="itinerary" className="scroll-mt-16 sm:scroll-mt-6 bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl p-4 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                         <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
                             Trip Itinerary

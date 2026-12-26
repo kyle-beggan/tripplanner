@@ -50,7 +50,7 @@ export default function CollapsibleSection({
     }, [id])
 
     return (
-        <section id={id} className="bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl overflow-hidden">
+        <section id={id} className="scroll-mt-16 sm:scroll-mt-6 bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl overflow-hidden">
             <div className="flex items-center justify-between bg-white px-4 py-3.5 sm:px-6 sm:py-4">
                 <button
                     onClick={() => setIsOpen(!isOpen)}

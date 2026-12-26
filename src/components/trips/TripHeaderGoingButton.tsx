@@ -14,13 +14,13 @@ export default function TripHeaderGoingButton({ totalConfirmed }: TripHeaderGoin
         window.location.hash = 'whos-coming';
         // 2. Trigger expansion via custom event
         window.dispatchEvent(new CustomEvent('expand-section', { detail: 'whos-coming' }));
-        // 3. Scroll to the bottom of the page with a slight delay to allow expansion
+        // 3. Scroll to the top of the Who's Coming section after expansion renders
         setTimeout(() => {
-            window.scrollTo({
-                top: document.body.scrollHeight,
-                behavior: 'smooth'
-            });
-        }, 100);
+            const element = document.getElementById('whos-coming')
+            if (element) {
+                element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+        }, 150)
     }
 
     return (

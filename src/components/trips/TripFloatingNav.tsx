@@ -74,22 +74,12 @@ export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNa
             return
         }
 
-        if (id === 'whos-coming') {
-            setTimeout(() => {
-                main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' })
-            }, 300)
-            setTimeout(() => {
-                main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' })
-            }, 600)
-            return
-        }
-
         setTimeout(() => {
             const element = document.getElementById(id)
             if (element) {
                 element.scrollIntoView({ behavior: 'smooth', block: 'start' })
             }
-        }, 250)
+        }, 150)
     }
 
     return (
