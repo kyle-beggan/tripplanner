@@ -39,15 +39,18 @@ export default function PersonaSelectModal({
         <Dialog open={isOpen} onClose={onClose} className="relative z-50">
             <DialogBackdrop
                 transition
-                className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in"
+                className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in"
             />
 
-            <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-                <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
+            <div className="fixed inset-0 z-10 w-screen overflow-y-auto overscroll-contain">
+                <div className="flex min-h-full items-end justify-center p-0 text-center sm:items-center sm:p-4">
                     <DialogPanel
                         transition
-                        className="relative transform overflow-hidden rounded-2xl bg-white px-4 pb-4 pt-5 text-left shadow-xl transition-all data-[closed]:translate-y-4 data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in sm:my-8 sm:w-full sm:max-w-md sm:p-6"
+                        className="relative w-full transform overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-left shadow-2xl transition-all data-[closed]:translate-y-6 data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in sm:my-8 sm:max-w-md sm:p-6 overscroll-contain"
                     >
+                        <div className="flex justify-center pb-3 sm:hidden">
+                            <div className="h-1 w-10 rounded-full bg-gray-300" />
+                        </div>
                         <div className="absolute right-0 top-0 hidden pr-4 pt-4 sm:block">
                             <button
                                 type="button"

@@ -290,79 +290,106 @@ export default function TripLegItem({
     }
 
     return (
-        <div className="relative pl-4 sm:pl-8 border-l-2 border-indigo-100 last:border-0 pb-2">
-            <div className="absolute -left-[9px] top-4 w-4 h-4 rounded-full bg-indigo-600 ring-4 ring-white" />
+        <div className="relative pl-0 sm:pl-8 border-l-0 sm:border-l-2 border-indigo-100 last:border-0 pb-2">
+            <div className="hidden sm:block absolute -left-[9px] top-4 w-4 h-4 rounded-full bg-indigo-600 ring-4 ring-white" />
 
             <div
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 cursor-pointer group hover:bg-white hover:shadow-sm hover:ring-8 hover:ring-white rounded-xl transition-all p-2 -ml-2"
-                onClick={() => setIsOpen(!isOpen)}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 mb-4 cursor-pointer group hover:bg-gray-50 sm:hover:bg-white sm:hover:shadow-sm rounded-xl transition-all p-2 -mx-2 sm:mx-0 sm:-ml-2"
+                onClick={() => {
+                    void triggerHaptic('light')
+                    setIsOpen(!isOpen)
+                }}
                 title={isOpen ? 'Click to collapse' : 'Click to expand'}
             >
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between sm:justify-start sm:gap-4">
-                        <h3 className="text-xl font-black text-gray-900 group-hover:text-indigo-600 transition-colors flex items-center gap-2">
+                        <h3 className="text-lg sm:text-xl font-extrabold text-gray-900 group-hover:text-indigo-600 transition-colors flex items-center gap-2 truncate">
                             {leg.name}
                         </h3>
-                        <div className={`p-1 rounded-full bg-gray-50 text-gray-400 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-all duration-300 ${isOpen ? 'rotate-180 bg-indigo-50 text-indigo-600' : ''}`}>
-                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
+                        <div className={`p-1.5 rounded-full bg-gray-100 text-gray-500 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-all duration-300 shrink-0 ${isOpen ? 'rotate-180 bg-indigo-50 text-indigo-600' : ''}`}>
+                            <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
                             </svg>
                         </div>
                     </div>
-                    <p className="text-sm text-indigo-600 font-bold flex items-center gap-1.5 mt-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
-                        <Calendar className="h-4 w-4" />
+                    <p className="text-xs sm:text-sm text-indigo-600 font-semibold flex items-center gap-1.5 mt-1 opacity-90">
+                        <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                         {leg.start_date ? formatDate(leg.start_date, 'MMM d') : 'TBD'}
-                        {leg.end_date && ` - ${formatDate(leg.end_date, 'MMM d, yyyy')}`}
+                        {leg.end_date && ` – ${formatDate(leg.end_date, 'MMM d, yyyy')}`}
                     </p>
                 </div>
                 {!isOpen && (
-                    <div className="hidden sm:block text-[10px] font-bold text-gray-400 uppercase tracking-widest animate-pulse group-hover:animate-none group-hover:text-indigo-500">
+                    <div className="hidden sm:block text-[10px] font-bold text-gray-400 uppercase tracking-widest group-hover:text-indigo-500">
                         Click to expand
                     </div>
                 )}
             </div>
 
             {isOpen && (
-                <div className="animate-in fade-in slide-in-from-top-2 duration-200 pb-10">
-                    {/* Tabs */}
-                    <div className="flex p-1 mb-6 bg-gray-100 rounded-xl">
+                <div className="animate-in fade-in slide-in-from-top-2 duration-200 pb-6 sm:pb-10">
+                    {/* Native Segmented Control Tabs (single-row, uncrowded on mobile) */}
+                    <div
+                        role="tablist"
+                        aria-label={`${leg.name} sections`}
+                        className="grid grid-cols-3 gap-1 p-1 mb-5 bg-gray-100/90 rounded-2xl ring-1 ring-inset ring-gray-200/70"
+                    >
                         <button
                             id={legIndex === 0 ? "walkthrough-schedule-tab" : undefined}
-                            onClick={() => setActiveTab('schedule')}
-                            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-[11px] sm:text-sm font-medium rounded-lg transition-all ${activeTab === 'schedule'
-                                ? 'bg-white text-indigo-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'schedule'}
+                            onClick={() => {
+                                void triggerHaptic('light')
+                                setActiveTab('schedule')
+                            }}
+                            className={`flex items-center justify-center gap-1.5 min-h-[42px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-all whitespace-nowrap ${activeTab === 'schedule'
+                                ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-black/5'
+                                : 'text-gray-600 hover:text-gray-900'
                                 }`}
                         >
-                            <List className="h-4 w-4" />
-                            Daily Schedule
+                            <List className="h-4 w-4 shrink-0" />
+                            <span className="sm:hidden">Schedule</span>
+                            <span className="hidden sm:inline">Daily Schedule</span>
                         </button>
                         <button
                             id={legIndex === 0 ? "walkthrough-lodging-tab" : undefined}
-                            onClick={() => setActiveTab('lodging')}
-                            className={`flex-1 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 text-[11px] sm:text-sm font-medium rounded-lg transition-all ${activeTab === 'lodging'
-                                ? 'bg-white text-indigo-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'lodging'}
+                            onClick={() => {
+                                void triggerHaptic('light')
+                                setActiveTab('lodging')
+                            }}
+                            className={`flex items-center justify-center gap-1.5 min-h-[42px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-all whitespace-nowrap ${activeTab === 'lodging'
+                                ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-black/5'
+                                : 'text-gray-600 hover:text-gray-900'
                                 }`}
                         >
-                            <Home className="h-4 w-4" />
-                            Lodging
+                            <Home className="h-4 w-4 shrink-0" />
+                            <span>Lodging</span>
                             {leg.lodging && leg.lodging.length > 0 && (
-                                <span className={`ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full ${activeTab === 'lodging' ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-200 text-gray-600'
+                                <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full leading-none ${activeTab === 'lodging' ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-200/90 text-gray-600'
                                     }`}>
                                     {leg.lodging.length}
                                 </span>
                             )}
                         </button>
                         <button
-                            onClick={() => setActiveTab('weather')}
-                            className={`flex-1 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 text-[11px] sm:text-sm font-medium rounded-lg transition-all ${activeTab === 'weather'
-                                ? 'bg-white text-indigo-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'weather'}
+                            onClick={() => {
+                                void triggerHaptic('light')
+                                setActiveTab('weather')
+                            }}
+                            className={`flex items-center justify-center gap-1.5 min-h-[42px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-all whitespace-nowrap ${activeTab === 'weather'
+                                ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-black/5'
+                                : 'text-gray-600 hover:text-gray-900'
                                 }`}
                         >
-                            <CloudSun className="h-4 w-4" />
-                            Local Weather
+                            <CloudSun className="h-4 w-4 shrink-0" />
+                            <span className="sm:hidden">Weather</span>
+                            <span className="hidden sm:inline">Local Weather</span>
                         </button>
                     </div>
 
@@ -454,30 +481,31 @@ export default function TripLegItem({
                                                             )}
                                                     </div>
                                                 ) : (
-                                                    <div className="space-y-0 relative">
-                                                        <div className="absolute left-[34px] sm:left-[39px] top-6 bottom-6 w-0.5 bg-indigo-50" />
+                                                    <div className="space-y-2.5 sm:space-y-0 relative">
+                                                        <div className="hidden sm:block absolute left-[39px] top-6 bottom-6 w-0.5 bg-indigo-50" />
                                                         {day.activities.map((item, iIdx) => {
                                                             const optimisticKey = `${dIdx}-${iIdx}`
                                                             const currentParticipants = optimisticParticipants[optimisticKey] !== undefined
                                                                 ? optimisticParticipants[optimisticKey]
                                                                 : (item.participants || [])
                                                             const isParticipating = userId && currentParticipants.includes(userId)
+                                                            const formattedTime = (() => {
+                                                                const [h, m] = item.time.split(':')
+                                                                const hour = parseInt(h)
+                                                                const ampm = hour >= 12 ? 'PM' : 'AM'
+                                                                const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour)
+                                                                return `${displayHour}:${m || '00'} ${ampm}`
+                                                            })()
 
                                                             return (
-                                                                <div key={iIdx} className="relative flex items-start gap-2 sm:gap-4 py-3 group">
-                                                                    <div className="w-14 sm:w-20 pt-1.5 text-[10px] sm:text-xs font-bold text-indigo-400 text-right tabular-nums uppercase">
-                                                                        {(() => {
-                                                                            const [h, m] = item.time.split(':')
-                                                                            const hour = parseInt(h)
-                                                                            const ampm = hour >= 12 ? 'PM' : 'AM'
-                                                                            const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour)
-                                                                            return `${displayHour}:${m || '00'}${ampm}`
-                                                                        })()}
+                                                                <div key={iIdx} className="relative flex items-start gap-0 sm:gap-4 sm:py-3 group">
+                                                                    <div className="hidden sm:block w-20 pt-1.5 text-xs font-bold text-indigo-400 text-right tabular-nums uppercase">
+                                                                        {formattedTime}
                                                                     </div>
-                                                                    <div className={`relative z-10 mt-2 sm:mt-1.5 w-2 h-2 rounded-full ring-4 ring-white transition-colors ${isParticipating ? 'bg-green-500' : 'bg-indigo-200 group-hover:bg-indigo-600'}`} />
-                                                                    <div className={`flex-1 min-w-0 rounded-lg p-2 sm:p-3 transition-colors border cursor-pointer ${isParticipating
-                                                                        ? 'bg-green-50 border-green-100 hover:bg-green-100/80'
-                                                                        : 'bg-gray-50 border-transparent group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md'
+                                                                    <div className={`hidden sm:block relative z-10 mt-1.5 w-2 h-2 rounded-full ring-4 ring-white transition-colors ${isParticipating ? 'bg-green-500' : 'bg-indigo-200 group-hover:bg-indigo-600'}`} />
+                                                                    <div className={`flex-1 min-w-0 rounded-2xl sm:rounded-xl p-3.5 sm:p-3 transition-all border cursor-pointer active:scale-[0.99] sm:active:scale-100 ${isParticipating
+                                                                        ? 'bg-green-50/90 border-green-200 hover:bg-green-100/80'
+                                                                        : 'bg-white sm:bg-gray-50 border-gray-200/80 sm:border-transparent shadow-xs sm:shadow-none group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md'
                                                                         }`}
                                                                         onClick={() => setViewingActivity({
                                                                             dayDate: day.date,
@@ -485,11 +513,22 @@ export default function TripLegItem({
                                                                             data: item
                                                                         })}
                                                                     >
-                                                                        <div className="flex flex-col sm:flex-row justify-between items-start gap-4 w-full">
-                                                                            {/* Left Side: Name and Directions (Rows 1 & 2 on mobile) */}
-                                                                            <div className="flex flex-col gap-1 sm:gap-1.5 flex-1 min-w-0">
+                                                                        <div className="flex flex-col sm:flex-row justify-between items-start gap-3 sm:gap-4 w-full">
+                                                                            {/* Left Side: Mobile Time Pill, Name, and Links */}
+                                                                            <div className="flex flex-col gap-1.5 flex-1 min-w-0 w-full">
+                                                                                <div className="flex sm:hidden items-center justify-between gap-2">
+                                                                                    <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 tabular-nums">
+                                                                                        <Clock className="h-3 w-3" />
+                                                                                        {formattedTime}
+                                                                                    </span>
+                                                                                    {item.estimated_cost && item.estimated_cost > 0 ? (
+                                                                                        <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-700">
+                                                                                            ${item.estimated_cost}
+                                                                                        </span>
+                                                                                    ) : null}
+                                                                                </div>
                                                                                 {/* 1. Activity Name */}
-                                                                                <p className="text-xs sm:text-sm font-bold text-gray-900">{item.description}</p>
+                                                                                <p className="text-sm font-bold text-gray-900 leading-snug">{item.description}</p>
 
                                                                                 {/* 2. Directions & Website URL */}
                                                                                 {(item.location_name || item.url) && (

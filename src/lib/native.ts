@@ -171,7 +171,7 @@ export async function registerNativePush(handlers: {
         })
 
         const errListener = await PushNotifications.addListener('registrationError', (err) => {
-            console.error('[Native] Push registration error:', err)
+            console.warn('[Native] Push registration unavailable:', err)
         })
 
         const recvListener = await PushNotifications.addListener(

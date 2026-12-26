@@ -194,27 +194,32 @@ export default function ActivityDetailsModal({
     }
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
             {/* Backdrop */}
             <div
                 className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
                 onClick={onClose}
             />
 
-            {/* Modal */}
-            <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl h-[600px] max-h-[90vh] flex flex-col overflow-hidden ring-1 ring-black/5 animate-in fade-in zoom-in duration-200">
+            {/* Modal / Mobile Bottom Sheet */}
+            <div className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl h-[86dvh] sm:h-[600px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+                {/* Mobile Drag Handle */}
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
+                    <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
 
                 {/* Header */}
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
-                    <div>
-                        <h2 className="text-xl font-bold text-gray-900 line-clamp-1">{activity.description}</h2>
+                <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10 shrink-0">
+                    <div className="min-w-0 pr-2">
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900 line-clamp-1">{activity.description}</h2>
                         <p className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {formatTime(activity.time)} • {formatDateLabel(date)}
+                            <Clock className="w-3 h-3 shrink-0" /> {formatTime(activity.time)} • {formatDateLabel(date)}
                         </p>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
+                        aria-label="Close"
+                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors shrink-0"
                     >
                         <X className="w-5 h-5" />
                     </button>
@@ -222,7 +227,7 @@ export default function ActivityDetailsModal({
 
                 {/* RSVP Notice for Non-RSVP'd Viewers */}
                 {userId && !isUserGoing && (
-                    <div className="px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3">
+                    <div className="px-4 sm:px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3 shrink-0">
                         <p className="text-xs font-medium text-amber-900 flex items-center gap-1.5">
                             <Lock className="w-3.5 h-3.5 shrink-0 text-amber-700" />
                             <span>View-only preview — RSVP to this trip first to register for activities.</span>
@@ -234,7 +239,7 @@ export default function ActivityDetailsModal({
                                 onClose()
                                 window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
                             }}
-                            className="shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                            className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
                         >
                             RSVP Now
                         </button>
@@ -242,11 +247,13 @@ export default function ActivityDetailsModal({
                 )}
 
                 {/* Tabs */}
-                <div className="px-6 py-4">
-                    <div className="flex p-1 bg-gray-100 rounded-xl">
+                <div className="px-4 sm:px-6 py-3 sm:py-4 shrink-0">
+                    <div role="tablist" aria-label="Activity details sections" className="grid grid-cols-3 p-1 bg-gray-100 rounded-xl">
                         <button
+                            role="tab"
+                            aria-selected={activeTab === 'details'}
                             onClick={() => setActiveTab('details')}
-                            className={`flex-1 py-2.5 text-[11px] sm:text-sm font-medium transition-all rounded-lg flex items-center justify-center gap-2 ${activeTab === 'details'
+                            className={`min-h-[38px] py-2 px-2 text-xs sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'details'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
@@ -254,28 +261,35 @@ export default function ActivityDetailsModal({
                             Details
                         </button>
                         <button
+                            role="tab"
+                            aria-selected={activeTab === 'photos'}
                             onClick={() => setActiveTab('photos')}
-                            className={`flex-1 py-2.5 text-[11px] sm:text-sm font-medium transition-all rounded-lg flex items-center justify-center gap-2 ${activeTab === 'photos'
+                            className={`min-h-[38px] py-2 px-2 text-xs sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'photos'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
                         >
-                            <ImageIcon className="w-4 h-4" /> Photos ({photos.length})
+                            <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                            <span>Photos ({photos.length})</span>
                         </button>
                         <button
+                            role="tab"
+                            aria-selected={activeTab === 'who'}
                             onClick={() => setActiveTab('who')}
-                            className={`flex-1 py-2.5 text-[11px] sm:text-sm font-medium transition-all rounded-lg flex items-center justify-center gap-2 ${activeTab === 'who'
+                            className={`min-h-[38px] py-2 px-2 text-xs sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'who'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
                         >
-                            <Users className="w-4 h-4" /> Who&apos;s Coming ({joinedParticipants.length})
+                            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                            <span className="sm:hidden">Squad ({joinedParticipants.length})</span>
+                            <span className="hidden sm:inline">Who&apos;s Coming ({joinedParticipants.length})</span>
                         </button>
                     </div>
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 scroll-smooth">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-6 pt-1 scroll-smooth">
                     {activeTab === 'details' && (
                         <div className="space-y-6 animate-in slide-in-from-bottom-2 duration-300">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -473,14 +487,14 @@ export default function ActivityDetailsModal({
                                                 className="object-cover transition-transform group-hover:scale-110 duration-500"
                                             />
                                             {(isUserGoing || isAdminOrOwner) && (
-                                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                                    <button
-                                                        onClick={() => handleRemovePhoto(url)}
-                                                        className="p-2 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-red-500 transition-colors"
-                                                    >
-                                                        <Trash2 className="w-5 h-5" />
-                                                    </button>
-                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemovePhoto(url)}
+                                                    aria-label="Remove photo"
+                                                    className="absolute top-2 right-2 p-1.5 bg-black/60 backdrop-blur-md rounded-full text-white hover:bg-red-500 transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
                                             )}
                                         </div>
                                     ))}
@@ -553,12 +567,12 @@ export default function ActivityDetailsModal({
                 </div>
 
                 {/* Footer */}
-                <div className="px-6 py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3 shrink-0">
                     {canEdit ? (
                         <button
                             type="button"
                             onClick={onEdit}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-[11px] sm:text-sm font-bold hover:bg-indigo-100 transition-colors shadow-sm"
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-sm font-bold hover:bg-indigo-100 transition-colors shadow-sm"
                         >
                             <Pencil className="w-4 h-4" />
                             Edit Activity
@@ -567,7 +581,7 @@ export default function ActivityDetailsModal({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="px-6 py-2 bg-white text-gray-700 border border-gray-200 rounded-xl text-[11px] sm:text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
+                        className="px-6 py-2.5 bg-white text-gray-700 border border-gray-200 rounded-xl text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
                     >
                         Close
                     </button>

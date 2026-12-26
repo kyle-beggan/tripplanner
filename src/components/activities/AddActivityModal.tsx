@@ -315,36 +315,40 @@ export default function AddActivityModal({
     const gpsActivities = availableActivities.filter(a => a.requires_gps)
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in duration-200">
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-900/60 backdrop-blur-sm">
+            <div className="relative w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+                {/* Mobile Drag Handle */}
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
+                    <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
 
                 {/* Header */}
-                <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 flex items-center justify-between shrink-0">
                     <div>
-                        <h2 className="text-xl font-bold text-gray-900">
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900">
                             {initialActivityData ? (typeof initialActivityData.index === 'number' ? 'Edit Activity' : 'Duplicate Activity') : 'Add to Agenda'}
                         </h2>
-                        <p className="text-sm text-gray-500 mt-0.5">
+                        <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
                             {initialActivityData ? (typeof initialActivityData.index === 'number' ? 'Update activity details' : 'Create a copy of this activity') : 'Build your daily schedule'}
                         </p>
                     </div>
-                    <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
+                    <button onClick={onClose} aria-label="Close" className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
                         <X className="h-5 w-5" />
                     </button>
                 </div>
 
                 {/* Tab Switcher - Hide if editing */}
                 {!initialActivityData && (
-                    <div className="px-6 py-4 flex gap-1 border-b border-gray-100 bg-gray-50/50">
+                    <div className="px-4 sm:px-6 py-3 flex gap-1 border-b border-gray-100 bg-gray-50/50 shrink-0">
                         <button
                             onClick={() => setActiveTab('custom')}
-                            className={`flex-1 py-2 px-4 text-[11px] sm:text-sm font-semibold rounded-lg transition-all ${activeTab === 'custom' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`flex-1 min-h-[38px] py-2 px-4 text-xs sm:text-sm font-semibold rounded-xl transition-all ${activeTab === 'custom' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
                         >
                             Custom
                         </button>
                         <button
                             onClick={() => setActiveTab('find')}
-                            className={`flex-1 py-2 px-4 text-[11px] sm:text-sm font-semibold rounded-lg transition-all ${activeTab === 'find' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`flex-1 min-h-[38px] py-2 px-4 text-xs sm:text-sm font-semibold rounded-xl transition-all ${activeTab === 'find' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
                         >
                             Find Activities
                         </button>
@@ -352,7 +356,7 @@ export default function AddActivityModal({
                 )}
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 scrollbar-thin scrollbar-thumb-gray-200">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 sm:py-6 scrollbar-thin scrollbar-thumb-gray-200">
                     {activeTab === 'custom' ? (
                         <form onSubmit={handleSubmit} className="space-y-6">
                             <div className="grid grid-cols-1 gap-6">
@@ -380,7 +384,7 @@ export default function AddActivityModal({
                                         />
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Date</label>
                                         <div className="relative">
@@ -628,7 +632,7 @@ export default function AddActivityModal({
                                         <button onClick={() => setSubView('search')} className="ml-auto text-xs font-bold text-indigo-600 hover:underline">Change</button>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4 text-left">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Date</label>
                                             <div className="relative">
@@ -706,17 +710,17 @@ export default function AddActivityModal({
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 border-t border-gray-100 bg-gray-50/50 flex gap-3">
+                <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-5 border-t border-gray-100 bg-gray-50/50 flex gap-3 shrink-0">
                     <button
                         onClick={onClose}
-                        className="flex-1 py-3 text-[11px] sm:text-sm font-bold text-gray-600 hover:text-gray-900 transition-colors"
+                        className="flex-1 py-3 text-sm font-bold text-gray-600 hover:text-gray-900 rounded-xl bg-white border border-gray-200 transition-colors"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={() => handleSubmit()}
                         disabled={isSubmitting || (activeTab === 'custom' && !customTitle) || (activeTab === 'find' && (subView !== 'schedule' && subView !== 'create_category')) || (subView === 'create_category')}
-                        className="flex-[2] py-3 bg-indigo-600 text-white text-[11px] sm:text-sm font-bold rounded-xl shadow-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+                        className="flex-[2] py-3 bg-indigo-600 text-white text-sm font-bold rounded-xl shadow-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
                     >
                         {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                         {initialActivityData ? (typeof initialActivityData.index === 'number' ? 'Save Changes' : 'Add to Agenda') : 'Add to Agenda'}

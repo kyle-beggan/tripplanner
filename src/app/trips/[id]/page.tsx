@@ -308,33 +308,37 @@ export default async function TripDetailsPage({ params }: PageProps) {
             )}
             <TripFloatingNav hasNotComing={notComing.length > 0} />
             {/* Header */}
-            <div id="walkthrough-header" className="bg-white border-b border-gray-200">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                    <div className="mb-4">
-                        <Link href="/trips" className="text-sm font-medium text-gray-500 hover:text-gray-700 flex items-center gap-1">
+            <div id="walkthrough-header" className="bg-white border-b border-gray-200/80">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-7">
+                    <div className="mb-2.5 sm:mb-4">
+                        <Link href="/trips" className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-700">
                             <ArrowLeft className="h-4 w-4" />
-                            Back to Trips
+                            Trips
                         </Link>
                     </div>
-                    <div className="md:flex md:items-center md:justify-between">
+                    <div className="md:flex md:items-center md:justify-between gap-4">
                         <div className="min-w-0 flex-1">
-                            <h1 className="text-3xl font-bold leading-tight text-gray-900">
+                            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-gray-900">
                                 {trip.name}
                             </h1>
-                            <div className="mt-2 flex flex-col sm:flex-row sm:flex-wrap sm:space-x-6">
-                                <div className="mt-2 flex items-center text-sm text-gray-500">
-                                    <Calendar className="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-400" />
-                                    {trip.start_date ? formatDate(trip.start_date) : 'TBD'}
-                                    {trip.end_date && ` - ${formatDate(trip.end_date)}`}
+                            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm text-gray-600">
+                                <div className="flex items-center font-medium">
+                                    <Calendar className="mr-1.5 h-4 w-4 flex-shrink-0 text-indigo-500" />
+                                    {trip.start_date ? formatDate(trip.start_date, 'MMM d') : 'TBD'}
+                                    {trip.end_date && ` – ${formatDate(trip.end_date)}`}
                                 </div>
-                                <div className="mt-2 flex items-center text-sm text-gray-500">
-                                    <User className="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-400" />
-                                    Hosted by {owner?.full_name || 'Unknown'}
+                                <div className="flex items-center">
+                                    <User className="mr-1.5 h-4 w-4 flex-shrink-0 text-gray-400" />
+                                    {owner?.full_name || 'Unknown'}
                                 </div>
-                                    <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
+                                <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
                             </div>
                         </div>
-                        <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-3 md:ml-4 md:mt-0">
+                        <div className="mt-4 flex flex-wrap items-center gap-2 md:ml-4 md:mt-0">
+                            <TripRSVPButton
+                                trip={rsvpTrip}
+                                initialData={userParticipation}
+                            />
                             <TripQuickActions
                                 tripId={trip.id}
                                 tripName={trip.name}
@@ -369,22 +373,18 @@ export default async function TripDetailsPage({ params }: PageProps) {
                             {isOwner && (
                                 <Link
                                     href={`/trips/${trip.id}/edit`}
-                                    className="inline-flex items-center rounded-md bg-white px-3 py-2 text-[11px] sm:text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 whitespace-nowrap"
+                                    className="inline-flex items-center rounded-xl bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50 active:scale-95 transition-all whitespace-nowrap"
                                 >
                                     Edit Trip
                                 </Link>
                             )}
-                            <TripRSVPButton
-                                trip={rsvpTrip}
-                                initialData={userParticipation}
-                            />
                         </div>
                     </div>
                 </div>
             </div>
 
             {/* Main Content */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 relative">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-8 relative">
 
                 {user && !isUserGoing && (
                     <RsvpRequiredBanner status={userParticipation?.status} />
@@ -437,9 +437,9 @@ export default async function TripDetailsPage({ params }: PageProps) {
                 </section>
 
                 {/* Itinerary Section */}
-                <section id="itinerary" className="bg-white shadow rounded-lg p-6">
-                    <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
+                <section id="itinerary" className="bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl p-4 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
                             Trip Itinerary
                         </h2>
                         {hasActivities && user && (

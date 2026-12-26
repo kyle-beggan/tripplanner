@@ -202,47 +202,60 @@ export default function LodgingSearchModal({
     if (!isOpen) return null
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="relative w-full max-w-2xl bg-white rounded-xl shadow-2xl flex flex-col max-h-[85vh] animate-in fade-in zoom-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-900/60 backdrop-blur-sm">
+            <div className="relative w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
+                    <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
+
                 {/* Header */}
-                <div className="flex items-center justify-between p-6 border-b border-gray-100">
-                    <div>
-                        <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                            <BedDouble className="h-6 w-6 text-indigo-600" />
-                            Find Lodging in {locationName}
+                <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 shrink-0">
+                    <div className="min-w-0 pr-2">
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
+                            <BedDouble className="h-5 w-5 sm:h-6 sm:w-6 text-indigo-600 shrink-0" />
+                            <span className="truncate">Find Lodging in {locationName}</span>
                         </h2>
-                        <p className="text-sm text-gray-500 mt-1">
+                        <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
                             Search for hotels, find an Airbnb, or add your own.
                         </p>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-2 -mr-2 text-gray-400 hover:text-gray-500 rounded-full hover:bg-gray-100"
+                        aria-label="Close"
+                        className="p-2 -mr-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 shrink-0"
                     >
                         <X className="h-5 w-5" />
                     </button>
                 </div>
 
                 {/* Tabs */}
-                <div className="flex border-b border-gray-100">
-                    <button
-                        onClick={() => setActiveTab('custom')}
-                        className={`flex-1 py-3 text-sm font-medium text-center border-b-2 transition-colors ${activeTab === 'custom' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-                    >
-                        Add Custom
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('airbnb')}
-                        className={`flex-1 py-3 text-sm font-medium text-center border-b-2 transition-colors ${activeTab === 'airbnb' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-                    >
-                        Search Airbnb
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('search')}
-                        className={`flex-1 py-3 text-sm font-medium text-center border-b-2 transition-colors ${activeTab === 'search' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-                    >
-                        Find Hotels
-                    </button>
+                <div className="px-4 sm:px-6 py-2.5 border-b border-gray-100 bg-gray-50/50 shrink-0">
+                    <div role="tablist" className="grid grid-cols-3 p-1 bg-gray-100 rounded-xl">
+                        <button
+                            role="tab"
+                            aria-selected={activeTab === 'custom'}
+                            onClick={() => setActiveTab('custom')}
+                            className={`min-h-[38px] py-2 text-xs sm:text-sm font-semibold text-center rounded-lg transition-all whitespace-nowrap ${activeTab === 'custom' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                        >
+                            Add Custom
+                        </button>
+                        <button
+                            role="tab"
+                            aria-selected={activeTab === 'airbnb'}
+                            onClick={() => setActiveTab('airbnb')}
+                            className={`min-h-[38px] py-2 text-xs sm:text-sm font-semibold text-center rounded-lg transition-all whitespace-nowrap ${activeTab === 'airbnb' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                        >
+                            Airbnb
+                        </button>
+                        <button
+                            role="tab"
+                            aria-selected={activeTab === 'search'}
+                            onClick={() => setActiveTab('search')}
+                            className={`min-h-[38px] py-2 text-xs sm:text-sm font-semibold text-center rounded-lg transition-all whitespace-nowrap ${activeTab === 'search' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                        >
+                            Find Hotels
+                        </button>
+                    </div>
                 </div>
 
                 {activeTab === 'search' ? (
@@ -423,14 +436,14 @@ export default function LodgingSearchModal({
                             )}
                         </div>
 
-                        <div className="p-4 border-t border-gray-100 flex justify-between items-center text-xs text-gray-400 bg-gray-50 rounded-b-xl">
+                        <div className="px-4 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-4 border-t border-gray-100 flex justify-between items-center text-xs text-gray-400 bg-gray-50 sm:rounded-b-2xl shrink-0">
                             <span>Results provided by Google Places</span>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src="https://developers.google.com/static/maps/documentation/images/google_on_white.png" alt="Powered by Google" className="h-4 opacity-70" />
                         </div>
                     </>
                 ) : activeTab === 'airbnb' ? (
-                    <div className="p-6">
+                    <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6">
                         <div className="space-y-4">
                             <div className="p-4 bg-rose-50 rounded-lg text-rose-800 text-sm">
                                 Use this tool to find Airbnb listings in <strong>{locationName}</strong>.
@@ -527,7 +540,7 @@ export default function LodgingSearchModal({
                         </div>
                     </div>
                 ) : (
-                    <div className="p-6">
+                    <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6">
                         <form onSubmit={handleAddCustom} className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">

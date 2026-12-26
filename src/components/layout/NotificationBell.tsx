@@ -175,7 +175,7 @@ export default function NotificationBell() {
             </button>
 
             {isOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 origin-top-right rounded-xl bg-white shadow-xl ring-1 ring-black/5 border border-gray-100 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 origin-top-right rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 border border-gray-100 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/70">
                         <h3 className="text-sm font-bold text-gray-900">Notifications</h3>
                         {unreadCount > 0 && (

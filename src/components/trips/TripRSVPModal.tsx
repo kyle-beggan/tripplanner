@@ -94,38 +94,42 @@ export default function TripRSVPModal({ isOpen, onClose, trip, initialData }: Tr
         <Dialog open={isOpen} onClose={onClose} className="relative z-50">
             <DialogBackdrop
                 transition
-                className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in"
+                className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in"
             />
 
-            <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-                <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
+            <div className="fixed inset-0 z-10 w-screen overflow-y-auto overscroll-contain">
+                <div className="flex min-h-full items-end justify-center p-0 text-center sm:items-center sm:p-4">
                     <DialogPanel
                         transition
-                        className="relative transform overflow-hidden rounded-lg bg-white px-4 pb-4 pt-5 text-left shadow-xl transition-all data-[closed]:translate-y-4 data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                        className="relative w-full transform overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-left shadow-2xl transition-all data-[closed]:translate-y-6 data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in sm:my-8 sm:max-w-xl sm:p-6 max-h-[90dvh] overflow-y-auto overscroll-contain"
                     >
-                        <div className="absolute right-0 top-0 hidden pr-4 pt-4 sm:block">
+                        <div className="flex justify-center pb-3 sm:hidden">
+                            <div className="h-1 w-10 rounded-full bg-gray-300" />
+                        </div>
+
+                        <div className="absolute right-3 top-3 sm:right-4 sm:top-4">
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="rounded-md bg-white text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                className="rounded-full p-2 bg-white text-gray-400 hover:text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             >
                                 <span className="sr-only">Close</span>
-                                <X className="h-6 w-6" aria-hidden="true" />
+                                <X className="h-5 w-5" aria-hidden="true" />
                             </button>
                         </div>
 
                         <form onSubmit={handleSubmit}>
                             <div className="sm:flex sm:items-start">
-                                <div className="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
-                                    <DialogTitle as="h3" className="text-xl font-semibold leading-6 text-gray-900 mb-6">
+                                <div className="mt-1 sm:mt-0 text-left w-full">
+                                    <DialogTitle as="h3" className="text-lg sm:text-xl font-bold leading-6 text-gray-900 mb-5 pr-8">
                                         {initialData ? 'Update your RSVP' : 'RSVP for ' + trip.name}
                                     </DialogTitle>
 
                                     {/* Status Selection */}
                                     <div className="mb-6">
-                                        <label className="text-base font-semibold text-gray-900">Are you going?</label>
-                                        <div className="mt-2 flex gap-4">
-                                            <label className={`flex flex-1 cursor-pointer items-center justify-center rounded-md border py-3 text-sm font-medium sm:flex-initial sm:min-w-[120px] ${status === 'going' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-50'}`}>
+                                        <label className="text-sm font-semibold text-gray-900">Are you going?</label>
+                                        <div className="mt-2.5 flex gap-3">
+                                            <label className={`flex flex-1 cursor-pointer items-center justify-center rounded-xl border py-3.5 text-sm font-semibold transition-all sm:flex-initial sm:min-w-[140px] ${status === 'going' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-50'}`}>
                                                 <input
                                                     type="radio"
                                                     name="status"
@@ -136,7 +140,7 @@ export default function TripRSVPModal({ isOpen, onClose, trip, initialData }: Tr
                                                 />
                                                 <span>Yes, I&apos;m In!</span>
                                             </label>
-                                            <label className={`flex flex-1 cursor-pointer items-center justify-center rounded-md border py-3 text-sm font-medium sm:flex-initial sm:min-w-[120px] ${status === 'declined' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-50'}`}>
+                                            <label className={`flex flex-1 cursor-pointer items-center justify-center rounded-xl border py-3.5 text-sm font-semibold transition-all sm:flex-initial sm:min-w-[140px] ${status === 'declined' ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-50'}`}>
                                                 <input
                                                     type="radio"
                                                     name="status"
@@ -214,11 +218,11 @@ export default function TripRSVPModal({ isOpen, onClose, trip, initialData }: Tr
                                     )}
                                 </div>
                             </div>
-                            <div className="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
+                            <div className="mt-6 sm:mt-4 sm:flex sm:flex-row-reverse gap-3">
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="inline-flex w-full justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 sm:ml-3 sm:w-auto disabled:opacity-50"
+                                    className="inline-flex w-full justify-center items-center rounded-xl bg-indigo-600 px-4 py-3 sm:py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-500 sm:w-auto disabled:opacity-50"
                                 >
                                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                     Save RSVP
@@ -226,7 +230,7 @@ export default function TripRSVPModal({ isOpen, onClose, trip, initialData }: Tr
                                 <button
                                     type="button"
                                     onClick={onClose}
-                                    className="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:mt-0 sm:w-auto"
+                                    className="mt-2.5 sm:mt-0 inline-flex w-full justify-center items-center rounded-xl bg-white px-4 py-3 sm:py-2.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:w-auto"
                                 >
                                     Cancel
                                 </button>

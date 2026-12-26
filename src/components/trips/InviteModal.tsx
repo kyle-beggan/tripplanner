@@ -66,30 +66,34 @@ export default function InviteModal({ isOpen, onClose, tripId, tripName }: Invit
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="relative w-full max-w-lg bg-white rounded-xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="relative w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden overscroll-contain animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
+                    <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
 
                 {/* Header */}
-                <div className="flex items-center justify-between p-6 border-b border-gray-100 bg-white">
+                <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 bg-white shrink-0">
                     <div>
-                        <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
                             <Mail className="h-5 w-5 text-indigo-600" />
                             Invite Friends
                         </h2>
-                        <p className="text-sm text-gray-500 mt-1">
+                        <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
                             Send an email invitation to join this trip.
                         </p>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-2 -mr-2 text-gray-400 hover:text-gray-500 rounded-full hover:bg-gray-100 transition-colors"
+                        aria-label="Close"
+                        className="p-2 -mr-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors"
                     >
                         <X className="h-5 w-5" />
                     </button>
                 </div>
 
                 {/* Body */}
-                <div className="p-6 space-y-6 overflow-y-auto">
+                <div className="px-4 sm:px-6 py-4 sm:py-6 space-y-5 overflow-y-auto overscroll-contain flex-1">
 
                     {/* Email Input */}
                     <div className="space-y-2">
@@ -151,18 +155,18 @@ export default function InviteModal({ isOpen, onClose, tripId, tripName }: Invit
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-end gap-3 p-6 bg-gray-50 border-t border-gray-100">
+                <div className="flex items-center justify-end gap-3 px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-5 bg-gray-50 border-t border-gray-100 shrink-0">
                     <button
                         onClick={onClose}
                         disabled={isSending}
-                        className="px-4 py-2 text-[11px] sm:text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:shadow-sm transition-all disabled:opacity-50"
+                        className="flex-1 sm:flex-none px-4 py-2.5 text-sm font-semibold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 transition-all disabled:opacity-50"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleSend}
                         disabled={isSending || !emails.trim()}
-                        className="px-4 py-2 text-[11px] sm:text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 shadow-md hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-70 disabled:shadow-none"
+                        className="flex-[2] sm:flex-none px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:shadow-none"
                     >
                         {isSending ? (
                             <>

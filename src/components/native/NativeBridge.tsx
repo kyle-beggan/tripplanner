@@ -44,8 +44,11 @@ export default function NativeBridge({ userId }: { userId?: string | null }) {
     }, [userId])
 
     // Keep native app icon badge synced with unread notifications
+    // (NotificationBell performs the initial fetch on mount and dispatches UNREAD_CHANGED_EVENT)
     useEffect(() => {
-        void refreshBadge()
+        if (!userId) {
+            void syncAppBadge(0)
+        }
 
         const handleUnreadEvent = (e: Event) => {
             const detail = (e as CustomEvent<{ unreadCount?: number }>).detail
@@ -58,7 +61,7 @@ export default function NativeBridge({ userId }: { userId?: string | null }) {
 
         window.addEventListener(UNREAD_CHANGED_EVENT, handleUnreadEvent)
         return () => window.removeEventListener(UNREAD_CHANGED_EVENT, handleUnreadEvent)
-    }, [refreshBadge])
+    }, [userId, refreshBadge])
 
     // Auto-refresh server data when returning to the app after being away >15s
     useEffect(() => {

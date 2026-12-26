@@ -4,6 +4,7 @@ import './globals.css'
 import { getUserProfile } from '@/utils/get-user-profile'
 import TopNav from '@/components/layout/TopNav'
 import Sidebar from '@/components/layout/Sidebar'
+import BottomTabBar from '@/components/layout/BottomTabBar'
 import NativeBridge from '@/components/native/NativeBridge'
 import OfflineBanner from '@/components/native/OfflineBanner'
 import { Toaster } from 'sonner'
@@ -72,10 +73,17 @@ export default async function RootLayout({
                 <div className="flex h-full">
                     {showChrome && <Sidebar isAdmin={profile?.role === 'admin'} />}
 
-                    <main className={`flex-1 ${showChrome ? 'lg:pl-64 pt-[calc(4rem+env(safe-area-inset-top))]' : 'pt-[env(safe-area-inset-top)]'} h-full overflow-auto bg-gray-50 transition-colors`}>
+                    <main
+                        className={`flex-1 ${
+                            showChrome
+                                ? 'lg:pl-64 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0'
+                                : 'pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+                        } h-full overflow-auto bg-gray-50/90 transition-colors`}
+                    >
                         {children}
                     </main>
                 </div>
+                {showChrome && <BottomTabBar isAdmin={profile?.role === 'admin'} />}
                 <Toaster
                     position="top-center"
                     richColors

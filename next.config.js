@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    allowedDevOrigins: ['192.168.1.15', 'localhost'],
     serverExternalPackages: ['firebase-admin'],
     experimental: {
         optimizePackageImports: ['@headlessui/react', 'lucide-react', 'date-fns'],

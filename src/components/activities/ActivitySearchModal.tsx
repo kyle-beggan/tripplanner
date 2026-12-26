@@ -190,8 +190,11 @@ export default function ActivitySearchModal({
     if (!isOpen) return null
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="relative w-full max-w-2xl bg-white rounded-xl shadow-2xl flex flex-col max-h-[85vh] animate-in fade-in zoom-in duration-200 overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-900/60 backdrop-blur-sm">
+            <div className="relative w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 overflow-hidden overscroll-contain">
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
+                    <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
 
                 {/* Schedule Overlay Modal */}
                 {schedulePlace && (
@@ -282,19 +285,20 @@ export default function ActivitySearchModal({
                 }
 
                 {/* Header */}
-                <div className="flex items-center justify-between p-6 border-b border-gray-100 bg-white z-0">
+                <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 bg-white z-0 shrink-0">
                     <div>
-                        <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
                             <Navigation className="h-5 w-5 text-indigo-600" />
                             Find {activityName}
                         </h2>
-                        <p className="text-sm text-gray-500 mt-1">
+                        <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
                             Searching for top-rated spots near your trip location.
                         </p>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-2 -mr-2 text-gray-400 hover:text-gray-500 rounded-full hover:bg-gray-100"
+                        aria-label="Close"
+                        className="p-2 -mr-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
                     >
                         <X className="h-5 w-5" />
                     </button>
@@ -455,7 +459,7 @@ export default function ActivitySearchModal({
                     )}
                 </div>
 
-                <div className="p-4 border-t border-gray-100 flex justify-between items-center text-xs text-gray-400 bg-gray-50 rounded-b-xl z-0">
+                <div className="px-4 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-4 border-t border-gray-100 flex justify-between items-center text-xs text-gray-400 bg-gray-50 sm:rounded-b-2xl z-0 shrink-0">
                     <span>Results provided by Google Places</span>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src="https://developers.google.com/static/maps/documentation/images/google_on_white.png" alt="Powered by Google" className="h-4 opacity-70" />

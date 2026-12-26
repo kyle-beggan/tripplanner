@@ -15,8 +15,8 @@ export default async function FeedbackPage() {
     } : null
 
     return (
-        <div className="p-8 max-w-7xl mx-auto">
-            <div className="flex items-center justify-between mb-8">
+        <div className="px-4 py-5 sm:p-8 max-w-7xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">Feedback</h1>
                     <p className="mt-1 text-sm text-gray-500">

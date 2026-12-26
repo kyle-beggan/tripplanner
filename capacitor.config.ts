@@ -1,6 +1,15 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const serverUrl = process.env.CAPACITOR_SERVER_URL || 'https://lfgplaces.com'
+let extraNavHosts: string[] = []
+try {
+    const parsedHost = new URL(serverUrl).hostname
+    if (parsedHost && parsedHost !== 'lfgplaces.com' && parsedHost !== 'www.lfgplaces.com') {
+        extraNavHosts = [parsedHost]
+    }
+} catch {
+    // Ignore invalid URL
+}
 
 const config: CapacitorConfig = {
     appId: 'com.lfgplaces.app',
@@ -11,6 +20,7 @@ const config: CapacitorConfig = {
         cleartext: serverUrl.startsWith('http://'),
         errorPath: 'index.html',
         allowNavigation: [
+            ...extraNavHosts,
             'lfgplaces.com',
             'www.lfgplaces.com',
             '*.lfgplaces.com',

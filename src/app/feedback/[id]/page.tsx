@@ -54,16 +54,16 @@ export default async function FeedbackDetailPage({ params }: PageProps) {
     }
 
     return (
-        <div className="p-8 max-w-4xl mx-auto">
-            <div className="mb-6">
-                <Link href="/feedback" className="flex items-center text-sm text-gray-500 hover:text-gray-700 transaction-colors">
+        <div className="px-4 py-5 sm:p-8 max-w-4xl mx-auto">
+            <div className="mb-5 sm:mb-6">
+                <Link href="/feedback" className="inline-flex items-center text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors">
                     <ArrowLeft className="h-4 w-4 mr-1" />
                     Back to Feedback
                 </Link>
             </div>
 
-            <div className="bg-white shadow rounded-lg overflow-hidden mb-8">
-                <div className="p-6 border-b border-gray-200">
+            <div className="bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl overflow-hidden mb-8">
+                <div className="p-4 sm:p-6 border-b border-gray-200">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4">
                         <div className="flex items-center gap-2">
                             <span className="inline-flex items-center rounded-md bg-gray-50 px-2.5 py-1 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-600/20">
@@ -124,7 +124,7 @@ export default async function FeedbackDetailPage({ params }: PageProps) {
                     </div>
                 </div>
 
-                <div className="bg-gray-50 p-6">
+                <div className="bg-gray-50 p-4 sm:p-6">
                     <h2 className="text-lg font-semibold text-gray-900 mb-6 flex items-center gap-2">
                         <MessageSquare className="h-5 w-5" />
                         Comments ({comments.length})

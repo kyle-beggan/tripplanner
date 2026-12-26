@@ -77,8 +77,16 @@
     body {
         @apply bg-background text-foreground;
         -webkit-tap-highlight-color: transparent;
+        -webkit-font-smoothing: antialiased;
         overscroll-behavior-y: none;
-        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
     }
 
     input[type='text'],

@@ -84,8 +84,9 @@ export async function middleware(request: NextRequest) {
         // However, Supabase Auth `getUser` is cached/optimized. 
         // Custom claims could optimize this, but let's query profile for safety.
 
-        // *Optimization*: We can skip this if we are already on /pending or /login
-        if (path !== '/pending') {
+        // *Optimization*: Skip redundant profile DB lookup on /pending, /login, and /api/ routes
+        // (API routes perform their own auth checks directly)
+        if (path !== '/pending' && !path.startsWith('/api/')) {
             let profile = null;
             try {
                 const response = await supabase
