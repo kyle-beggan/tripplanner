@@ -490,7 +490,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                     }
                 >
                     {going.length > 0 ? (
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
                             {going.map((participant) => {
                                 const arrivalDay = participant.arrival_date
                                     ? String(participant.arrival_date).split('T')[0]
@@ -502,41 +502,43 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                 const isDepartingTomorrow = departureDay === tomorrowStr
 
                                 return (
-                                    <div key={participant.id} className="flex flex-col items-center p-3 sm:p-4 rounded-lg border border-gray-200 bg-gray-50 hover:shadow-md transition-shadow text-center">
-                                        <div className="flex-shrink-0 mb-2 sm:mb-3">
+                                    <div key={participant.id} className="flex items-center gap-3 p-2.5 sm:p-3 rounded-xl border border-gray-200/80 bg-gray-50/80 hover:bg-white hover:shadow-sm transition-all text-left">
+                                        <div className="flex-shrink-0">
                                             {participant.profile?.avatar_url ? (
                                                 <>
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                                     <img
                                                         src={participant.profile.avatar_url}
                                                         alt={participant.profile.full_name || participant.profile.username || 'User avatar'}
-                                                        width={64}
-                                                        height={64}
+                                                        width={44}
+                                                        height={44}
                                                         loading="lazy"
                                                         decoding="async"
-                                                        className="h-12 w-12 sm:h-16 sm:w-16 rounded-full object-cover bg-gray-100 ring-2 ring-white"
+                                                        className="h-10 w-10 sm:h-11 sm:w-11 rounded-full object-cover bg-gray-100 ring-2 ring-white"
                                                     />
                                                 </>
                                             ) : (
-                                                <div className="h-12 w-12 sm:h-16 sm:w-16 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-lg sm:text-xl ring-2 ring-white">
+                                                <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-sm sm:text-base ring-2 ring-white">
                                                     {participant.profile?.full_name?.charAt(0) || participant.profile?.username?.charAt(0) || '?'}
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="w-full min-w-0">
-                                            <p className="text-xs sm:text-sm font-semibold text-gray-900 truncate px-1">
-                                                {participant.profile?.full_name || participant.profile?.username || 'Unknown User'}
-                                            </p>
-                                            <p className="text-[10px] sm:text-xs text-indigo-600 font-medium mb-1">
-                                                {participant.role === 'owner' ? 'Host' : 'Guest'}
-                                            </p>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <p className="text-sm font-semibold text-gray-900 truncate">
+                                                    {participant.profile?.full_name || participant.profile?.username || 'Unknown User'}
+                                                </p>
+                                                <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600">
+                                                    {participant.role === 'owner' ? 'Host' : 'Guest'}
+                                                </span>
+                                            </div>
                                             {participant.arrival_date && participant.departure_date && (
-                                                <p className="text-[10px] sm:text-xs text-gray-500 truncate">
-                                                    {formatDate(participant.arrival_date, 'MMM d')} - {formatDate(participant.departure_date, 'MMM d')}
+                                                <p className="text-xs text-gray-500 truncate mt-0.5">
+                                                    {formatDate(participant.arrival_date, 'MMM d')} – {formatDate(participant.departure_date, 'MMM d')}
                                                 </p>
                                             )}
                                             {(isArrivingToday || isDepartingTomorrow) && (
-                                                <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
+                                                <div className="mt-1.5 flex flex-wrap items-center gap-1">
                                                     {isArrivingToday && (
                                                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
                                                             <PlaneLanding className="h-3 w-3 shrink-0" />
