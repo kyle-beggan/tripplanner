@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
-import { Calendar, Loader2, Save, MapPin, Check, Plus, X, Clock } from 'lucide-react'
-import { format } from 'date-fns'
+import { Loader2, Save, Plus, X, Clock, ImagePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import LegItineraryBuilder from './LegItineraryBuilder'
+import TripHeaderImageModal from './TripHeaderImageModal'
 
 interface ScheduledActivity {
     time: string
@@ -47,6 +47,7 @@ interface Trip {
     agenda: any[] | null
     destination_airport_code: string | null
     estimated_participants: number | null
+    header_image_url?: string | null
 }
 
 interface TripFormProps {
@@ -70,6 +71,8 @@ export default function TripForm({ userId, trip }: TripFormProps) {
     const [locations, setLocations] = useState<TripLeg[]>(trip?.locations || [])
     const [newLocation, setNewLocation] = useState('')
     const [editingLegIndex, setEditingLegIndex] = useState<number | null>(null)
+    const [headerImageUrl, setHeaderImageUrl] = useState(trip?.header_image_url || '')
+    const [showImageModal, setShowImageModal] = useState(false)
 
 
     const handleAddLocation = () => {
@@ -122,6 +125,7 @@ export default function TripForm({ userId, trip }: TripFormProps) {
                 owner_id: userId,
                 estimated_participants: estimatedParticipants === '' ? null : Number(estimatedParticipants),
                 destination_airport_code: destinationAirportCode ? destinationAirportCode.toUpperCase() : null,
+                header_image_url: headerImageUrl.trim() || null,
                 updated_at: new Date().toISOString(),
             }
 
@@ -242,6 +246,72 @@ export default function TripForm({ userId, trip }: TripFormProps) {
                             className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                         />
                     </div>
+                </div>
+
+                {/* Header Background Image */}
+                <div>
+                    <label htmlFor="header_image_url" className="block text-sm font-medium leading-6 text-gray-900">
+                        Header Background Image (Optional)
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                        Paste an image URL, or search for a destination photo / upload your own.
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                        <input
+                            type="url"
+                            id="header_image_url"
+                            value={headerImageUrl}
+                            onChange={(e) => setHeaderImageUrl(e.target.value)}
+                            placeholder="https://..."
+                            className="block flex-1 min-w-0 rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowImageModal(true)}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-50 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 hover:bg-indigo-100 active:scale-95 transition-all whitespace-nowrap"
+                        >
+                            <ImagePlus className="h-4 w-4 text-indigo-600 shrink-0" />
+                            <span>Find / Upload</span>
+                        </button>
+                    </div>
+
+                    {headerImageUrl.trim() && (
+                        <div className="mt-3 relative h-32 sm:h-40 w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-900 shadow-sm">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src={headerImageUrl.trim()}
+                                alt="Trip header preview"
+                                className="h-full w-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-gray-950/80 via-gray-900/40 to-transparent" />
+                            <div className="absolute bottom-3 left-4 right-12">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-white/75">
+                                    Header Preview
+                                </p>
+                                <p className="text-base sm:text-lg font-extrabold text-white truncate drop-shadow-xs">
+                                    {name || 'Your Trip Title'}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setHeaderImageUrl('')}
+                                aria-label="Remove header image"
+                                title="Remove header image"
+                                className="absolute top-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-red-600 transition-colors"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+                    )}
+
+                    <TripHeaderImageModal
+                        isOpen={showImageModal}
+                        onClose={() => setShowImageModal(false)}
+                        onSelect={(url) => setHeaderImageUrl(url)}
+                        userId={userId}
+                        suggestedQuery={locations[0]?.name || name}
+                        currentUrl={headerImageUrl}
+                    />
                 </div>
 
                 <div>

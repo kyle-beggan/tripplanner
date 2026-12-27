@@ -91,7 +91,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
     ] = await Promise.all([
         supabase
             .from('trips')
-            .select('id, name, description, owner_id, start_date, end_date, locations, activities, estimated_participants')
+            .select('*')
             .eq('id', id)
             .single(),
         supabase.from('trip_participants').select(`
@@ -328,6 +328,12 @@ export default async function TripDetailsPage({ params }: PageProps) {
         activities: trip.activities
     }
 
+    const headerImageUrl =
+        typeof (trip as { header_image_url?: string | null }).header_image_url === 'string'
+            ? (trip as { header_image_url?: string | null }).header_image_url!.trim()
+            : ''
+    const hasHeaderImage = Boolean(headerImageUrl)
+
     return (
         <div className="min-h-full pb-12">
             {profile?.status === 'approved' && !profile?.has_seen_trip_walkthrough && (
@@ -335,16 +341,44 @@ export default async function TripDetailsPage({ params }: PageProps) {
             )}
             <TripFloatingNav hasNotComing={notComing.length > 0} />
             {/* Header */}
-            <div id="walkthrough-header" className="bg-white border-b border-gray-200/80">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-7">
+            <div
+                id="walkthrough-header"
+                className={
+                    hasHeaderImage
+                        ? 'relative overflow-hidden border-b border-gray-900/15 bg-gray-900'
+                        : 'bg-white border-b border-gray-200/80'
+                }
+            >
+                {hasHeaderImage && (
+                    <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={headerImageUrl}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 h-full w-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-gray-950/85 via-gray-900/55 to-gray-900/45" />
+                    </>
+                )}
+                <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-7">
                     <div className="mb-2.5 sm:mb-4">
-                        <Link href="/trips" className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-700">
+                        <Link
+                            href="/trips"
+                            className={`inline-flex items-center gap-1 text-xs sm:text-sm font-semibold ${hasHeaderImage
+                                    ? 'text-white/90 hover:text-white drop-shadow-xs'
+                                    : 'text-indigo-600 hover:text-indigo-700'
+                                }`}
+                        >
                             <ArrowLeft className="h-4 w-4" />
                             Trips
                         </Link>
                     </div>
                     <div className="flex items-start justify-between gap-3">
-                        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-gray-900 min-w-0">
+                        <h1
+                            className={`text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight min-w-0 ${hasHeaderImage ? 'text-white drop-shadow-sm' : 'text-gray-900'
+                                }`}
+                        >
                             {trip.name}
                         </h1>
                         {user && (
@@ -359,19 +393,28 @@ export default async function TripDetailsPage({ params }: PageProps) {
                         )}
                     </div>
                     <div className="mt-2.5 md:flex md:items-center md:justify-between gap-4">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm text-gray-600">
+                        <div
+                            className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm ${hasHeaderImage ? 'text-white/90' : 'text-gray-600'
+                                }`}
+                        >
                             <div className="flex items-center font-medium">
-                                <Calendar className="mr-1.5 h-4 w-4 flex-shrink-0 text-indigo-500" />
+                                <Calendar
+                                    className={`mr-1.5 h-4 w-4 flex-shrink-0 ${hasHeaderImage ? 'text-indigo-200' : 'text-indigo-500'
+                                        }`}
+                                />
                                 {trip.start_date ? formatDate(trip.start_date, 'MMM d') : 'TBD'}
                                 {trip.end_date && ` – ${formatDate(trip.end_date)}`}
                             </div>
                             <div className="flex items-center">
-                                <User className="mr-1.5 h-4 w-4 flex-shrink-0 text-gray-400" />
+                                <User
+                                    className={`mr-1.5 h-4 w-4 flex-shrink-0 ${hasHeaderImage ? 'text-white/75' : 'text-gray-400'
+                                        }`}
+                                />
                                 {owner?.full_name || 'Unknown'}
                             </div>
                             <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
                         </div>
-                        <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2 md:mt-0">
+                        <div className={`mt-4 grid ${isOwner ? 'grid-cols-4' : 'grid-cols-3'} sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto md:mt-0`}>
                             <TripRSVPButton
                                 trip={rsvpTrip}
                                 initialData={userParticipation}
@@ -410,7 +453,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                             {isOwner && (
                                 <Link
                                     href={`/trips/${trip.id}/edit`}
-                                    className="inline-flex items-center rounded-xl bg-white px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-200 hover:bg-gray-50 active:scale-95 transition-all whitespace-nowrap"
+                                    className="inline-flex w-full sm:w-auto items-center justify-center rounded-xl bg-white px-1.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-200 hover:bg-gray-50 active:scale-95 transition-all whitespace-nowrap"
                                 >
                                     Edit Trip
                                 </Link>
