@@ -76,7 +76,7 @@ export default async function RootLayout({
                     <main
                         className={`flex-1 ${
                             showChrome
-                                ? 'lg:pl-64 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0'
+                                ? 'lg:pl-64 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(3.75rem+env(safe-area-inset-bottom)*0.35)] lg:pb-0'
                                 : 'pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
                         } h-full overflow-auto bg-gray-50/90 transition-colors`}
                     >
