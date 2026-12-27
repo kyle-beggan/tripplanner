@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Search, Upload, Loader2, Image as ImageIcon, Check, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
@@ -119,10 +120,10 @@ export default function TripHeaderImageModal({
         }
     }
 
-    if (!isOpen) return null
+    if (!isOpen || typeof document === 'undefined') return null
 
-    return (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
+    return createPortal(
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-6">
             {/* Backdrop */}
             <div
                 className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
@@ -335,6 +336,7 @@ export default function TripHeaderImageModal({
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     )
 }

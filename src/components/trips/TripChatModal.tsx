@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
     X,
     Send,
@@ -96,9 +97,48 @@ export default function TripChatModal({
     const [openReactionPickerId, setOpenReactionPickerId] = useState<string | null>(null)
     const [showBlockedPanel, setShowBlockedPanel] = useState(false)
 
+    const dialogRef = useRef<HTMLDivElement>(null)
     const scrollContainerRef = useRef<HTMLDivElement>(null)
     const bottomRef = useRef<HTMLDivElement>(null)
     const prevCountRef = useRef<number>(0)
+
+    // Lock background page scroll & interaction while the chat dialog is open
+    useEffect(() => {
+        if (!isOpen || typeof document === 'undefined') return
+
+        const main = document.querySelector('main') as (HTMLElement & { inert?: boolean }) | null
+        const prevBodyOverflow = document.body.style.overflow
+        const prevMainOverflow = main?.style.overflow ?? ''
+        const prevMainTouchAction = main?.style.touchAction ?? ''
+        const prevMainInert = main?.inert ?? false
+
+        document.body.style.overflow = 'hidden'
+        if (main) {
+            main.style.overflow = 'hidden'
+            main.style.touchAction = 'none'
+            main.inert = true
+        }
+
+        // Move focus into the dialog container without forcing the mobile keyboard open
+        dialogRef.current?.focus()
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                onClose()
+            }
+        }
+        document.addEventListener('keydown', handleKeyDown)
+
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown)
+            document.body.style.overflow = prevBodyOverflow
+            if (main) {
+                main.style.overflow = prevMainOverflow
+                main.style.touchAction = prevMainTouchAction
+                main.inert = prevMainInert
+            }
+        }
+    }, [isOpen, onClose])
 
     const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
         bottomRef.current?.scrollIntoView({ behavior, block: 'end' })
@@ -379,20 +419,30 @@ export default function TripChatModal({
         }
     }
 
-    if (!isOpen) return null
+    if (!isOpen || typeof document === 'undefined') return null
 
     let lastDayKey = ''
 
-    return (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
+    return createPortal(
+        <div
+            className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-6 touch-none overscroll-none"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Trip Chat for ${tripName}`}
+        >
             {/* Backdrop */}
             <div
-                className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
+                className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity touch-none"
                 onClick={onClose}
+                onTouchMove={(e) => e.preventDefault()}
             />
 
             {/* Bottom Sheet (mobile) / Centered Dialog (desktop) */}
-            <div className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl h-[88dvh] sm:h-[640px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+            <div
+                ref={dialogRef}
+                tabIndex={-1}
+                className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl h-[88dvh] sm:h-[640px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain focus:outline-none animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+            >
                 {/* Mobile Drag Handle */}
                 <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
                     <div className="h-1 w-10 rounded-full bg-gray-300" />
@@ -457,7 +507,7 @@ export default function TripChatModal({
                 {/* Messages Feed */}
                 <div
                     ref={scrollContainerRef}
-                    className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-3 bg-gray-50/50"
+                    className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 py-4 space-y-3 bg-gray-50/50"
                 >
                     {loading ? (
                         <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
@@ -687,7 +737,7 @@ export default function TripChatModal({
                 </div>
 
                 {/* Composer Footer */}
-                <div className="px-3 sm:px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3.5 bg-white border-t border-gray-100 shrink-0">
+                <div className="px-3 sm:px-4 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-3.5 bg-white border-t border-gray-100 shrink-0">
                     {!canPost ? (
                         <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5">
                             <p className="text-xs font-medium text-amber-900 flex items-center gap-1.5">
@@ -737,6 +787,7 @@ export default function TripChatModal({
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     )
 }
