@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bell, CalendarPlus, CheckCheck, Clock, MessageCircle, Pencil } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
-import { notifyUnreadChanged, syncAppBadge, triggerHaptic, UNREAD_CHANGED_EVENT } from '@/lib/native'
+import { toast } from 'sonner'
+import { createClient } from '@/utils/supabase/client'
+import { isNativeApp, notifyUnreadChanged, syncAppBadge, triggerHaptic, UNREAD_CHANGED_EVENT } from '@/lib/native'
 
 interface NotificationItem {
     id: string
@@ -17,12 +19,13 @@ interface NotificationItem {
     created_at: string
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ userId }: { userId?: string }) {
     const [isOpen, setIsOpen] = useState(false)
     const [items, setItems] = useState<NotificationItem[]>([])
     const [unreadCount, setUnreadCount] = useState(0)
     const [loading, setLoading] = useState(false)
     const dropdownRef = useRef<HTMLDivElement>(null)
+    const seenIdsRef = useRef<Set<string>>(new Set())
     const router = useRouter()
 
     const fetchNotifications = useCallback(async () => {
@@ -33,7 +36,9 @@ export default function NotificationBell() {
                 notifications?: NotificationItem[]
                 unreadCount?: number
             }
-            setItems(data.notifications || [])
+            const nextItems = data.notifications || []
+            for (const n of nextItems) seenIdsRef.current.add(n.id)
+            setItems(nextItems)
             const count = data.unreadCount || 0
             setUnreadCount(count)
             void syncAppBadge(count)
@@ -54,13 +59,66 @@ export default function NotificationBell() {
             }
         }
 
+        const pollTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                void fetchNotifications()
+            }
+        }, 30_000)
+
         window.addEventListener(UNREAD_CHANGED_EVENT, onUnreadChanged)
         document.addEventListener('visibilitychange', onVisible)
+
+        // Live Supabase Realtime subscription for instant bell badge + in-app alert
+        let cleanupChannel: (() => void) | undefined
+        if (userId) {
+            const supabase = createClient()
+            const channel = supabase
+                .channel(`user-notifications-${userId}`)
+                .on(
+                    'postgres_changes',
+                    {
+                        event: 'INSERT',
+                        schema: 'public',
+                        table: 'notifications',
+                        filter: `user_id=eq.${userId}`,
+                    },
+                    (payload) => {
+                        const incoming = payload.new as NotificationItem | undefined
+                        if (!incoming?.id || seenIdsRef.current.has(incoming.id)) return
+                        seenIdsRef.current.add(incoming.id)
+
+                        setItems((prev) => [incoming, ...prev].slice(0, 30))
+                        setUnreadCount((prev) => {
+                            const next = prev + 1
+                            void syncAppBadge(next)
+                            return next
+                        })
+
+                        // On web (or when native push isn't handling foreground toast), show an in-app toast
+                        if (!isNativeApp()) {
+                            toast.info(`${incoming.title}: ${incoming.body}`, incoming.url ? {
+                                action: {
+                                    label: 'View',
+                                    onClick: () => router.push(incoming.url!),
+                                },
+                            } : undefined)
+                        }
+                    }
+                )
+                .subscribe()
+
+            cleanupChannel = () => {
+                void supabase.removeChannel(channel)
+            }
+        }
+
         return () => {
+            clearInterval(pollTimer)
             window.removeEventListener(UNREAD_CHANGED_EVENT, onUnreadChanged)
             document.removeEventListener('visibilitychange', onVisible)
+            cleanupChannel?.()
         }
-    }, [fetchNotifications])
+    }, [fetchNotifications, userId, router])
 
     useEffect(() => {
         if (!isOpen) return

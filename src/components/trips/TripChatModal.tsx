@@ -575,7 +575,7 @@ export default function TripChatModal({
                                 rows={1}
                                 maxLength={2000}
                                 placeholder="Message the trip squad..."
-                                className="flex-1 resize-none max-h-28 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                className="flex-1 min-w-0 resize-none max-h-28 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-base sm:text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                             />
                             <button
                                 type="submit"

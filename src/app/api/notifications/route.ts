@@ -27,6 +27,7 @@ export async function GET() {
         ])
 
     if (listError || countError) {
+        console.error('[GET /api/notifications] Query error:', listError || countError)
         // Gracefully return empty list if migration hasn't been applied yet
         return NextResponse.json({ notifications: [], unreadCount: 0 })
     }

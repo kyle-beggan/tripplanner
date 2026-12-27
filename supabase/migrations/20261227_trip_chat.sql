@@ -1,12 +1,91 @@
--- Trip Chat messages, UGC moderation (block/report), and trip_chat notification type
+-- Combined idempotent migration:
+-- 1. Notifications, Push Device Tokens, and 30-Minute Activity Reminder Logs
+-- 2. Trip Chat messages, UGC moderation (block/report), and Realtime
 
--- 1. Allow 'trip_chat' in notifications.type
+-- 1A. Device push tokens (FCM/APNs) per user
+CREATE TABLE IF NOT EXISTS public.user_device_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    platform TEXT NOT NULL CHECK (platform IN ('ios', 'android')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_device_tokens_user_id
+    ON public.user_device_tokens(user_id);
+
+ALTER TABLE public.user_device_tokens ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users manage own device tokens" ON public.user_device_tokens;
+CREATE POLICY "Users manage own device tokens"
+    ON public.user_device_tokens
+    FOR ALL
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+-- 1B. In-app notification inbox
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    trip_id UUID REFERENCES public.trips(id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('activity_added', 'activity_updated', 'activity_reminder', 'trip_chat')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    url TEXT,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Ensure 'trip_chat' is allowed even if notifications table already existed
 ALTER TABLE public.notifications
     DROP CONSTRAINT IF EXISTS notifications_type_check;
 
 ALTER TABLE public.notifications
     ADD CONSTRAINT notifications_type_check
     CHECK (type IN ('activity_added', 'activity_updated', 'activity_reminder', 'trip_chat'));
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+    ON public.notifications(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+    ON public.notifications(user_id)
+    WHERE read_at IS NULL;
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users view own notifications" ON public.notifications;
+CREATE POLICY "Users view own notifications"
+    ON public.notifications
+    FOR SELECT
+    USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users update own notifications" ON public.notifications;
+CREATE POLICY "Users update own notifications"
+    ON public.notifications
+    FOR UPDATE
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users delete own notifications" ON public.notifications;
+CREATE POLICY "Users delete own notifications"
+    ON public.notifications
+    FOR DELETE
+    USING (auth.uid() = user_id);
+
+-- 1C. Deduplication log for 30-minute pre-activity reminders (service-role only)
+CREATE TABLE IF NOT EXISTS public.activity_reminder_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reminder_key TEXT NOT NULL UNIQUE,
+    trip_id UUID NOT NULL REFERENCES public.trips(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_reminder_logs_sent_at
+    ON public.activity_reminder_logs(sent_at DESC);
+
+ALTER TABLE public.activity_reminder_logs ENABLE ROW LEVEL SECURITY;
 
 -- 2. Trip chat messages
 CREATE TABLE IF NOT EXISTS public.trip_messages (
@@ -137,7 +216,7 @@ CREATE POLICY "Admins can view message reports"
         )
     );
 
--- 5. Enable Supabase Realtime for live chat updates (safe if already added)
+-- 5. Enable Supabase Realtime for live chat & live notification bell updates (safe if already added)
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.trip_messages;
@@ -145,3 +224,14 @@ EXCEPTION
     WHEN duplicate_object THEN NULL;
     WHEN undefined_object THEN NULL;
 END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+    WHEN undefined_object THEN NULL;
+END $$;
+
+-- 6. Reload PostgREST schema cache so the API recognizes the new tables immediately
+NOTIFY pgrst, 'reload schema';

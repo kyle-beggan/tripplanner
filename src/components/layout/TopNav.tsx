@@ -61,7 +61,7 @@ export default function TopNav({ user, profile }: { user: any; profile: any }) {
 
                 {/* Right Side: Notifications & User Menu */}
                 <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-                    <NotificationBell />
+                    <NotificationBell userId={user?.id} />
                     <div className="relative" ref={dropdownRef}>
                         <button
                             type="button"
