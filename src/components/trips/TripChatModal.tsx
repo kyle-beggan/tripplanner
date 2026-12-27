@@ -13,11 +13,21 @@ import {
     Lock,
     ShieldAlert,
     UserCheck,
+    SmilePlus,
 } from 'lucide-react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
 import { triggerHaptic } from '@/lib/native'
+
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'] as const
+
+interface ChatReaction {
+    emoji: string
+    count: number
+    reactedByMe: boolean
+    users: string[]
+}
 
 interface ChatSender {
     full_name: string
@@ -33,6 +43,7 @@ interface ChatMessage {
     content: string
     created_at: string
     sender: ChatSender
+    reactions?: ChatReaction[]
 }
 
 interface BlockedUser {
@@ -82,6 +93,7 @@ export default function TripChatModal({
     const [draft, setDraft] = useState('')
     const [sending, setSending] = useState(false)
     const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+    const [openReactionPickerId, setOpenReactionPickerId] = useState<string | null>(null)
     const [showBlockedPanel, setShowBlockedPanel] = useState(false)
 
     const scrollContainerRef = useRef<HTMLDivElement>(null)
@@ -140,6 +152,18 @@ export default function TripChatModal({
                     void fetchMessages({ silent: true })
                 }
             )
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'trip_message_reactions',
+                    filter: `trip_id=eq.${tripId}`,
+                },
+                () => {
+                    void fetchMessages({ silent: true })
+                }
+            )
             .subscribe()
 
         const pollTimer = setInterval(() => {
@@ -163,13 +187,73 @@ export default function TripChatModal({
         prevCountRef.current = messages.length
     }, [isOpen, loading, messages.length, scrollToBottom])
 
-    // Close per-message action menu on outside click
+    // Close per-message action menu & reaction picker on outside click
     useEffect(() => {
-        if (!openMenuId) return
-        const closeMenu = () => setOpenMenuId(null)
-        document.addEventListener('click', closeMenu)
-        return () => document.removeEventListener('click', closeMenu)
-    }, [openMenuId])
+        if (!openMenuId && !openReactionPickerId) return
+        const closeMenus = () => {
+            setOpenMenuId(null)
+            setOpenReactionPickerId(null)
+        }
+        document.addEventListener('click', closeMenus)
+        return () => document.removeEventListener('click', closeMenus)
+    }, [openMenuId, openReactionPickerId])
+
+    const handleToggleReaction = async (messageId: string, emoji: string) => {
+        if (!canPost) {
+            toast.error('RSVP to this trip to react to messages.')
+            return
+        }
+        setOpenReactionPickerId(null)
+        void triggerHaptic('medium')
+
+        // Optimistic update
+        const previousMessages = messages
+        setMessages((prev) =>
+            prev.map((msg) => {
+                if (msg.id !== messageId) return msg
+                const existing = [...(msg.reactions || [])]
+                const idx = existing.findIndex((r) => r.emoji === emoji)
+                if (idx >= 0) {
+                    const target = existing[idx]
+                    if (target.reactedByMe) {
+                        if (target.count <= 1) {
+                            existing.splice(idx, 1)
+                        } else {
+                            existing[idx] = {
+                                ...target,
+                                count: target.count - 1,
+                                reactedByMe: false,
+                            }
+                        }
+                    } else {
+                        existing[idx] = {
+                            ...target,
+                            count: target.count + 1,
+                            reactedByMe: true,
+                        }
+                    }
+                } else {
+                    existing.push({ emoji, count: 1, reactedByMe: true, users: ['You'] })
+                }
+                return { ...msg, reactions: existing }
+            })
+        )
+
+        try {
+            const res = await fetch(`/api/trips/${tripId}/chat/reactions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ messageId, emoji }),
+            })
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}))
+                throw new Error(data.error || 'Failed to update reaction')
+            }
+        } catch (err: unknown) {
+            setMessages(previousMessages)
+            toast.error(err instanceof Error ? err.message : 'Failed to update reaction')
+        }
+    }
 
     const handleSend = async (e?: React.FormEvent) => {
         e?.preventDefault()
@@ -455,6 +539,34 @@ export default function TripChatModal({
 
                                         {/* Message Bubble + Actions */}
                                         <div className={`group relative max-w-[78%] flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+                                            {openReactionPickerId === msg.id && (
+                                                <div
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className={`absolute bottom-full mb-1.5 ${
+                                                        isOwn ? 'right-0' : 'left-0'
+                                                    } z-30 flex items-center gap-1 rounded-full bg-white px-2 py-1 shadow-xl ring-1 ring-black/10 border border-gray-100 animate-in fade-in zoom-in-95 duration-150`}
+                                                >
+                                                    {QUICK_REACTIONS.map((emoji) => {
+                                                        const active = msg.reactions?.some(
+                                                            (r) => r.emoji === emoji && r.reactedByMe
+                                                        )
+                                                        return (
+                                                            <button
+                                                                key={emoji}
+                                                                type="button"
+                                                                onClick={() => void handleToggleReaction(msg.id, emoji)}
+                                                                className={`flex h-8 w-8 items-center justify-center rounded-full text-lg transition-transform hover:scale-125 active:scale-95 ${
+                                                                    active ? 'bg-indigo-100' : 'hover:bg-gray-100'
+                                                                }`}
+                                                                aria-label={`React with ${emoji}`}
+                                                            >
+                                                                {emoji}
+                                                            </button>
+                                                        )
+                                                    })}
+                                                </div>
+                                            )}
+
                                             {!isOwn && (
                                                 <span className="text-[11px] font-semibold text-gray-500 ml-1 mb-0.5">
                                                     {msg.sender.full_name}
@@ -472,63 +584,105 @@ export default function TripChatModal({
                                                     {msg.content}
                                                 </div>
 
-                                                {/* Message Action Trigger */}
-                                                {(canDelete || !isOwn) && (
-                                                    <div className="relative">
+                                                {/* Reaction Picker & Message Action Triggers */}
+                                                <div className="flex items-center gap-0.5 shrink-0">
+                                                    {canPost && (
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation()
-                                                                setOpenMenuId(openMenuId === msg.id ? null : msg.id)
+                                                                setOpenMenuId(null)
+                                                                setOpenReactionPickerId(
+                                                                    openReactionPickerId === msg.id ? null : msg.id
+                                                                )
                                                             }}
-                                                            aria-label="Message options"
-                                                            className="p-1 text-gray-300 hover:text-gray-600 rounded-full hover:bg-gray-200/60 transition-colors"
+                                                            aria-label="Add reaction"
+                                                            className="p-1 text-gray-400 hover:text-indigo-600 rounded-full hover:bg-gray-200/60 transition-colors"
                                                         >
-                                                            <MoreHorizontal className="h-4 w-4" />
+                                                            <SmilePlus className="h-4 w-4" />
                                                         </button>
+                                                    )}
 
-                                                        {openMenuId === msg.id && (
-                                                            <div
-                                                                onClick={(e) => e.stopPropagation()}
-                                                                className={`absolute bottom-full mb-1 ${
-                                                                    isOwn ? 'right-0' : 'left-0'
-                                                                } z-30 w-40 rounded-xl bg-white py-1 shadow-xl ring-1 ring-black/10 border border-gray-100`}
+                                                    {(canDelete || !isOwn) && (
+                                                        <div className="relative">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation()
+                                                                    setOpenReactionPickerId(null)
+                                                                    setOpenMenuId(openMenuId === msg.id ? null : msg.id)
+                                                                }}
+                                                                aria-label="Message options"
+                                                                className="p-1 text-gray-300 hover:text-gray-600 rounded-full hover:bg-gray-200/60 transition-colors"
                                                             >
-                                                                {canDelete && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => void handleDeleteMessage(msg.id)}
-                                                                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
-                                                                    >
-                                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                                        Delete Message
-                                                                    </button>
-                                                                )}
-                                                                {!isOwn && (
-                                                                    <>
+                                                                <MoreHorizontal className="h-4 w-4" />
+                                                            </button>
+
+                                                            {openMenuId === msg.id && (
+                                                                <div
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className={`absolute bottom-full mb-1 ${
+                                                                        isOwn ? 'right-0' : 'left-0'
+                                                                    } z-30 w-40 rounded-xl bg-white py-1 shadow-xl ring-1 ring-black/10 border border-gray-100`}
+                                                                >
+                                                                    {canDelete && (
                                                                         <button
                                                                             type="button"
-                                                                            onClick={() => void handleReportMessage(msg)}
-                                                                            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
-                                                                        >
-                                                                            <Flag className="h-3.5 w-3.5" />
-                                                                            Report Message
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => void handleBlockUser(msg)}
+                                                                            onClick={() => void handleDeleteMessage(msg.id)}
                                                                             className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
                                                                         >
-                                                                            <Ban className="h-3.5 w-3.5" />
-                                                                            Block User
+                                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                                            Delete Message
                                                                         </button>
-                                                                    </>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )}
+                                                                    )}
+                                                                    {!isOwn && (
+                                                                        <>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => void handleReportMessage(msg)}
+                                                                                className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                                                                            >
+                                                                                <Flag className="h-3.5 w-3.5" />
+                                                                                Report Message
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => void handleBlockUser(msg)}
+                                                                                className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                                                            >
+                                                                                <Ban className="h-3.5 w-3.5" />
+                                                                                Block User
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
+
+                                            {/* Reaction Pills */}
+                                            {msg.reactions && msg.reactions.length > 0 && (
+                                                <div className={`mt-1 flex flex-wrap items-center gap-1 ${isOwn ? 'justify-end' : 'justify-start'}`}>
+                                                    {msg.reactions.map((reaction) => (
+                                                        <button
+                                                            key={reaction.emoji}
+                                                            type="button"
+                                                            onClick={() => void handleToggleReaction(msg.id, reaction.emoji)}
+                                                            title={reaction.users.join(', ')}
+                                                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold transition-all active:scale-95 border ${
+                                                                reaction.reactedByMe
+                                                                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 shadow-2xs'
+                                                                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                                                            }`}
+                                                        >
+                                                            <span className="text-sm leading-none">{reaction.emoji}</span>
+                                                            <span className="text-[11px] tabular-nums">{reaction.count}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
 
                                             <span className="text-[10px] text-gray-400 mt-0.5 mx-1 tabular-nums">
                                                 {formatMessageTime(msg.created_at)}

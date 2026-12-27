@@ -143,10 +143,79 @@ export async function GET(_request: Request, context: RouteContext) {
             })
         }
 
-        const messages = ((messagesData || []) as unknown as RawMessageRow[])
+        const filteredRawMessages = ((messagesData || []) as unknown as RawMessageRow[])
             .filter((m) => !blockedSet.has(m.user_id))
             .reverse()
-            .map(normalizeMessage)
+
+        // Load reactions for visible messages (gracefully empty if migration not yet applied)
+        const reactionsByMessage = new Map<
+            string,
+            Array<{ emoji: string; count: number; reactedByMe: boolean; users: string[] }>
+        >()
+
+        if (filteredRawMessages.length > 0) {
+            const messageIds = filteredRawMessages.map((m) => m.id)
+            const { data: reactionRows, error: reactionErr } = await supabase
+                .from('trip_message_reactions')
+                .select(
+                    `
+                    message_id,
+                    user_id,
+                    emoji,
+                    profile:profiles!trip_message_reactions_user_id_fkey(
+                        full_name,
+                        first_name,
+                        username
+                    )
+                `
+                )
+                .eq('trip_id', tripId)
+                .in('message_id', messageIds)
+
+            if (!reactionErr && reactionRows) {
+                const grouped = new Map<
+                    string,
+                    Map<string, { emoji: string; count: number; reactedByMe: boolean; users: string[] }>
+                >()
+
+                for (const row of reactionRows as unknown as Array<{
+                    message_id: string
+                    user_id: string
+                    emoji: string
+                    profile?:
+                        | { full_name: string | null; first_name: string | null; username: string | null }
+                        | Array<{ full_name: string | null; first_name: string | null; username: string | null }>
+                        | null
+                }>) {
+                    if (blockedSet.has(row.user_id)) continue
+                    const rp = Array.isArray(row.profile) ? row.profile[0] : row.profile
+                    const displayName = rp?.full_name || rp?.first_name || rp?.username || 'Someone'
+
+                    let msgMap = grouped.get(row.message_id)
+                    if (!msgMap) {
+                        msgMap = new Map()
+                        grouped.set(row.message_id, msgMap)
+                    }
+                    let entry = msgMap.get(row.emoji)
+                    if (!entry) {
+                        entry = { emoji: row.emoji, count: 0, reactedByMe: false, users: [] }
+                        msgMap.set(row.emoji, entry)
+                    }
+                    entry.count++
+                    if (row.user_id === user.id) entry.reactedByMe = true
+                    entry.users.push(displayName)
+                }
+
+                for (const [msgId, emojiMap] of Array.from(grouped.entries())) {
+                    reactionsByMessage.set(msgId, Array.from(emojiMap.values()))
+                }
+            }
+        }
+
+        const messages = filteredRawMessages.map((m) => ({
+            ...normalizeMessage(m),
+            reactions: reactionsByMessage.get(m.id) || [],
+        }))
 
         const isAdminOrOwner = profile?.role === 'admin' || trip.owner_id === user.id
         const canPost = isAdminOrOwner || participation?.status === 'going'
@@ -273,6 +342,7 @@ export async function POST(request: Request, context: RouteContext) {
                     avatar_url: profile?.avatar_url || null,
                     username: profile?.username || null,
                 },
+                reactions: [],
             },
         })
     } catch (err) {

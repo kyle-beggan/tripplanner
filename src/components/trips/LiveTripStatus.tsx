@@ -1,7 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { MapPin, Clock, ArrowRight, Camera, Navigation } from 'lucide-react'
-import Link from 'next/link'
 
 interface Activity {
     time: string
@@ -15,11 +15,37 @@ interface LiveTripStatusProps {
     tripId: string
 }
 
+function formatTime12h(timeStr?: string | null): string {
+    if (!timeStr) return ''
+    const [hStr, mStr] = timeStr.split(':')
+    const hour = Number(hStr)
+    if (Number.isNaN(hour)) return timeStr
+    const ampm = hour >= 12 ? 'PM' : 'AM'
+    const displayHour = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour
+    return `${displayHour}:${(mStr || '00').padStart(2, '0')} ${ampm}`
+}
+
+function getLocalTime12h(): string {
+    return new Date().toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+    })
+}
+
 export default function LiveTripStatus({
     currentActivity,
     nextActivity,
-    tripId
 }: LiveTripStatusProps) {
+    const [currentTimeLabel, setCurrentTimeLabel] = useState<string>('')
+
+    useEffect(() => {
+        const update = () => setCurrentTimeLabel(getLocalTime12h())
+        update()
+        const timer = setInterval(update, 30_000)
+        return () => clearInterval(timer)
+    }, [])
+
     if (!currentActivity && !nextActivity) return null
 
     const handleNavigate = (location: string) => {
@@ -34,9 +60,11 @@ export default function LiveTripStatus({
                     <div className="w-2 h-2 bg-red-400 rounded-full animate-pulse" />
                     <span className="text-xs font-bold uppercase tracking-wider opacity-90">Live Trip Status</span>
                 </div>
-                <div className="text-[10px] bg-white/20 px-2 py-1 rounded-full font-medium">
-                    {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </div>
+                {currentTimeLabel && (
+                    <div className="text-xs bg-white/20 px-2.5 py-1 rounded-full font-semibold tabular-nums">
+                        {currentTimeLabel}
+                    </div>
+                )}
             </div>
 
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8 relative">
@@ -97,8 +125,8 @@ export default function LiveTripStatus({
                     {nextActivity ? (
                         <div className="space-y-1">
                             <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold py-0.5 px-2 bg-white/20 rounded-md">
-                                    {nextActivity.time}
+                                <span className="text-xs font-bold py-0.5 px-2 bg-white/20 rounded-md whitespace-nowrap tabular-nums">
+                                    {formatTime12h(nextActivity.time)}
                                 </span>
                                 <h4 className="text-lg font-bold">
                                     {nextActivity.description}
