@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bell, CalendarPlus, CheckCheck, Clock, Pencil } from 'lucide-react'
+import { Bell, CalendarPlus, CheckCheck, Clock, MessageCircle, Pencil } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { notifyUnreadChanged, syncAppBadge, triggerHaptic, UNREAD_CHANGED_EVENT } from '@/lib/native'
 
 interface NotificationItem {
     id: string
     trip_id: string | null
-    type: 'activity_added' | 'activity_updated' | 'activity_reminder'
+    type: 'activity_added' | 'activity_updated' | 'activity_reminder' | 'trip_chat'
     title: string
     body: string
     url: string | null
@@ -155,6 +155,12 @@ export default function NotificationBell() {
                         <Clock className="h-4 w-4" />
                     </div>
                 )
+            case 'trip_chat':
+                return (
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-100 text-purple-700">
+                        <MessageCircle className="h-4 w-4" />
+                    </div>
+                )
         }
     }
 
@@ -197,7 +203,7 @@ export default function NotificationBell() {
                                 <Bell className="h-8 w-8 text-gray-200 mx-auto mb-2" />
                                 <p className="text-sm font-medium text-gray-600">No notifications yet</p>
                                 <p className="text-xs text-gray-400 mt-1">
-                                    Activity updates and 30-minute reminders will show up here.
+                                    Activity updates, trip chats, and 30-minute reminders will show up here.
                                 </p>
                             </div>
                         ) : (

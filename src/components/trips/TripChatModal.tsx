@@ -1,0 +1,598 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+    X,
+    Send,
+    Loader2,
+    MessageCircle,
+    MoreHorizontal,
+    Flag,
+    Ban,
+    Trash2,
+    Lock,
+    ShieldAlert,
+    UserCheck,
+} from 'lucide-react'
+import { format, isToday, isYesterday } from 'date-fns'
+import { toast } from 'sonner'
+import { createClient } from '@/utils/supabase/client'
+import { triggerHaptic } from '@/lib/native'
+
+interface ChatSender {
+    full_name: string
+    first_name: string | null
+    avatar_url: string | null
+    username: string | null
+}
+
+interface ChatMessage {
+    id: string
+    trip_id: string
+    user_id: string
+    content: string
+    created_at: string
+    sender: ChatSender
+}
+
+interface BlockedUser {
+    id: string
+    full_name: string
+    avatar_url: string | null
+}
+
+interface TripChatModalProps {
+    isOpen: boolean
+    onClose: () => void
+    tripId: string
+    tripName: string
+    currentUserId?: string
+    initialCanPost: boolean
+    initialIsAdminOrOwner: boolean
+    onCountChange?: (count: number) => void
+}
+
+function formatDayHeading(iso: string): string {
+    const dt = new Date(iso)
+    if (isToday(dt)) return 'Today'
+    if (isYesterday(dt)) return 'Yesterday'
+    return format(dt, 'EEE, MMM d')
+}
+
+function formatMessageTime(iso: string): string {
+    return format(new Date(iso), 'h:mm a')
+}
+
+export default function TripChatModal({
+    isOpen,
+    onClose,
+    tripId,
+    tripName,
+    currentUserId,
+    initialCanPost,
+    initialIsAdminOrOwner,
+    onCountChange,
+}: TripChatModalProps) {
+    const [messages, setMessages] = useState<ChatMessage[]>([])
+    const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([])
+    const [canPost, setCanPost] = useState(initialCanPost)
+    const [isAdminOrOwner, setIsAdminOrOwner] = useState(initialIsAdminOrOwner)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+    const [draft, setDraft] = useState('')
+    const [sending, setSending] = useState(false)
+    const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+    const [showBlockedPanel, setShowBlockedPanel] = useState(false)
+
+    const scrollContainerRef = useRef<HTMLDivElement>(null)
+    const bottomRef = useRef<HTMLDivElement>(null)
+    const prevCountRef = useRef<number>(0)
+
+    const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+        bottomRef.current?.scrollIntoView({ behavior, block: 'end' })
+    }, [])
+
+    const fetchMessages = useCallback(
+        async (opts?: { silent?: boolean }) => {
+            if (!opts?.silent) setLoading(true)
+            try {
+                const res = await fetch(`/api/trips/${tripId}/chat`, { cache: 'no-store' })
+                const data = await res.json()
+                if (!res.ok) {
+                    throw new Error(data.error || 'Failed to load chat')
+                }
+                const nextMessages = (data.messages || []) as ChatMessage[]
+                setMessages(nextMessages)
+                setBlockedUsers((data.blockedUsers || []) as BlockedUser[])
+                setCanPost(Boolean(data.canPost))
+                setIsAdminOrOwner(Boolean(data.isAdminOrOwner))
+                setError(null)
+                onCountChange?.(nextMessages.length)
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : 'Unable to load chat right now'
+                if (!opts?.silent) setError(message)
+            } finally {
+                if (!opts?.silent) setLoading(false)
+            }
+        },
+        [tripId, onCountChange]
+    )
+
+    // Load messages + subscribe to live Supabase Realtime updates + fallback poll
+    useEffect(() => {
+        if (!isOpen) return
+
+        prevCountRef.current = 0
+        void fetchMessages()
+
+        const supabase = createClient()
+        const channel = supabase
+            .channel(`trip-chat-${tripId}`)
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'trip_messages',
+                    filter: `trip_id=eq.${tripId}`,
+                },
+                () => {
+                    void fetchMessages({ silent: true })
+                }
+            )
+            .subscribe()
+
+        const pollTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                void fetchMessages({ silent: true })
+            }
+        }, 8000)
+
+        return () => {
+            clearInterval(pollTimer)
+            void supabase.removeChannel(channel)
+        }
+    }, [isOpen, tripId, fetchMessages])
+
+    // Auto-scroll when opening or when new messages arrive
+    useEffect(() => {
+        if (!isOpen || loading) return
+        if (messages.length > prevCountRef.current) {
+            scrollToBottom(prevCountRef.current === 0 ? 'auto' : 'smooth')
+        }
+        prevCountRef.current = messages.length
+    }, [isOpen, loading, messages.length, scrollToBottom])
+
+    // Close per-message action menu on outside click
+    useEffect(() => {
+        if (!openMenuId) return
+        const closeMenu = () => setOpenMenuId(null)
+        document.addEventListener('click', closeMenu)
+        return () => document.removeEventListener('click', closeMenu)
+    }, [openMenuId])
+
+    const handleSend = async (e?: React.FormEvent) => {
+        e?.preventDefault()
+        const content = draft.trim()
+        if (!content || sending || !canPost) return
+
+        setSending(true)
+        try {
+            const res = await fetch(`/api/trips/${tripId}/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content }),
+            })
+            const data = await res.json()
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to send message')
+            }
+
+            setDraft('')
+            if (data.message) {
+                setMessages((prev) => {
+                    if (prev.some((m) => m.id === data.message.id)) return prev
+                    const next = [...prev, data.message as ChatMessage]
+                    onCountChange?.(next.length)
+                    return next
+                })
+            }
+            void triggerHaptic('success')
+            setTimeout(() => scrollToBottom('smooth'), 40)
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Failed to send message'
+            toast.error(message)
+        } finally {
+            setSending(false)
+        }
+    }
+
+    const handleDeleteMessage = async (messageId: string) => {
+        setOpenMenuId(null)
+        try {
+            const res = await fetch(`/api/trips/${tripId}/chat?messageId=${encodeURIComponent(messageId)}`, {
+                method: 'DELETE',
+            })
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}))
+                throw new Error(data.error || 'Could not delete message')
+            }
+            setMessages((prev) => {
+                const next = prev.filter((m) => m.id !== messageId)
+                onCountChange?.(next.length)
+                return next
+            })
+            toast.success('Message deleted')
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Could not delete message')
+        }
+    }
+
+    const handleReportMessage = async (msg: ChatMessage) => {
+        setOpenMenuId(null)
+        try {
+            const res = await fetch('/api/chat/moderation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'report',
+                    messageId: msg.id,
+                    tripId,
+                    targetUserId: msg.user_id,
+                    reason: 'Reported from trip chat',
+                }),
+            })
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}))
+                throw new Error(data.error || 'Failed to report message')
+            }
+            toast.success('Message reported to admins. Thank you.')
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to report message')
+        }
+    }
+
+    const handleBlockUser = async (msg: ChatMessage) => {
+        setOpenMenuId(null)
+        try {
+            const res = await fetch('/api/chat/moderation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'block',
+                    targetUserId: msg.user_id,
+                }),
+            })
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}))
+                throw new Error(data.error || 'Failed to block user')
+            }
+            setMessages((prev) => {
+                const next = prev.filter((m) => m.user_id !== msg.user_id)
+                onCountChange?.(next.length)
+                return next
+            })
+            setBlockedUsers((prev) =>
+                prev.some((b) => b.id === msg.user_id)
+                    ? prev
+                    : [...prev, { id: msg.user_id, full_name: msg.sender.full_name, avatar_url: msg.sender.avatar_url }]
+            )
+            toast.success(`Blocked ${msg.sender.full_name}. Their messages are now hidden.`)
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to block user')
+        }
+    }
+
+    const handleUnblockUser = async (userToUnblock: BlockedUser) => {
+        try {
+            const res = await fetch('/api/chat/moderation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'unblock',
+                    targetUserId: userToUnblock.id,
+                }),
+            })
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}))
+                throw new Error(data.error || 'Failed to unblock user')
+            }
+            setBlockedUsers((prev) => prev.filter((b) => b.id !== userToUnblock.id))
+            toast.success(`Unblocked ${userToUnblock.full_name}`)
+            void fetchMessages({ silent: true })
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to unblock user')
+        }
+    }
+
+    if (!isOpen) return null
+
+    let lastDayKey = ''
+
+    return (
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
+            {/* Backdrop */}
+            <div
+                className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
+                onClick={onClose}
+            />
+
+            {/* Bottom Sheet (mobile) / Centered Dialog (desktop) */}
+            <div className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl h-[88dvh] sm:h-[640px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+                {/* Mobile Drag Handle */}
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
+                    <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
+
+                {/* Header */}
+                <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-100 flex items-center justify-between gap-2 bg-white shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                            <MessageCircle className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Trip Chat</h2>
+                            <p className="text-xs text-gray-500 truncate">{tripName}</p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {blockedUsers.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setShowBlockedPanel((v) => !v)}
+                                className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-200 transition-colors"
+                            >
+                                <ShieldAlert className="h-3.5 w-3.5 text-gray-500" />
+                                <span>Blocked ({blockedUsers.length})</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close chat"
+                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
+                        >
+                            <X className="h-5 w-5" />
+                        </button>
+                    </div>
+                </div>
+
+                {/* Blocked Users Drawer */}
+                {showBlockedPanel && blockedUsers.length > 0 && (
+                    <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 space-y-2 shrink-0">
+                        <p className="text-xs font-bold text-gray-700">Blocked Users</p>
+                        <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                            {blockedUsers.map((bu) => (
+                                <div key={bu.id} className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200">
+                                    <span className="text-xs font-medium text-gray-800 truncate">{bu.full_name}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => void handleUnblockUser(bu)}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 transition-colors shrink-0"
+                                    >
+                                        <UserCheck className="h-3 w-3" />
+                                        Unblock
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Messages Feed */}
+                <div
+                    ref={scrollContainerRef}
+                    className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-3 bg-gray-50/50"
+                >
+                    {loading ? (
+                        <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
+                            <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
+                            <p className="text-xs font-medium">Loading chat...</p>
+                        </div>
+                    ) : error ? (
+                        <div className="flex flex-col items-center justify-center h-full text-center px-6 gap-2">
+                            <MessageCircle className="h-9 w-9 text-red-300" />
+                            <p className="text-sm font-semibold text-gray-800">Unable to load chat</p>
+                            <p className="text-xs text-gray-500">{error}</p>
+                            <button
+                                type="button"
+                                onClick={() => void fetchMessages()}
+                                className="mt-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                            >
+                                Try Again
+                            </button>
+                        </div>
+                    ) : messages.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center h-full text-center px-6">
+                            <div className="h-14 w-14 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mb-3">
+                                <MessageCircle className="h-7 w-7" />
+                            </div>
+                            <p className="text-sm font-bold text-gray-900">Start the conversation</p>
+                            <p className="text-xs text-gray-500 mt-1 max-w-xs">
+                                Coordinate flights, dinner plans, or packing tips with everyone going on {tripName}.
+                            </p>
+                        </div>
+                    ) : (
+                        messages.map((msg) => {
+                            const isOwn = Boolean(currentUserId && msg.user_id === currentUserId)
+                            const dayKey = msg.created_at.slice(0, 10)
+                            const showDayDivider = dayKey !== lastDayKey
+                            lastDayKey = dayKey
+
+                            const canDelete = isOwn || isAdminOrOwner
+
+                            return (
+                                <div key={msg.id}>
+                                    {showDayDivider && (
+                                        <div className="flex justify-center my-3">
+                                            <span className="rounded-full bg-gray-200/80 px-3 py-0.5 text-[10px] font-bold text-gray-600 uppercase tracking-wide">
+                                                {formatDayHeading(msg.created_at)}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    <div className={`flex items-end gap-2 ${isOwn ? 'justify-end' : 'justify-start'}`}>
+                                        {/* Incoming Avatar */}
+                                        {!isOwn && (
+                                            <div className="h-7 w-7 shrink-0 rounded-full overflow-hidden bg-indigo-100 ring-2 ring-white mb-0.5">
+                                                {msg.sender.avatar_url ? (
+                                                    // eslint-disable-next-line @next/next/no-img-element
+                                                    <img
+                                                        src={msg.sender.avatar_url}
+                                                        alt={msg.sender.full_name}
+                                                        width={28}
+                                                        height={28}
+                                                        className="h-7 w-7 object-cover"
+                                                    />
+                                                ) : (
+                                                    <div className="h-full w-full flex items-center justify-center text-[11px] font-bold text-indigo-700">
+                                                        {msg.sender.full_name.charAt(0).toUpperCase()}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* Message Bubble + Actions */}
+                                        <div className={`group relative max-w-[78%] flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+                                            {!isOwn && (
+                                                <span className="text-[11px] font-semibold text-gray-500 ml-1 mb-0.5">
+                                                    {msg.sender.full_name}
+                                                </span>
+                                            )}
+
+                                            <div className={`flex items-center gap-1 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
+                                                <div
+                                                    className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-xs ${
+                                                        isOwn
+                                                            ? 'bg-indigo-600 text-white rounded-br-md'
+                                                            : 'bg-white text-gray-900 border border-gray-200/80 rounded-bl-md'
+                                                    }`}
+                                                >
+                                                    {msg.content}
+                                                </div>
+
+                                                {/* Message Action Trigger */}
+                                                {(canDelete || !isOwn) && (
+                                                    <div className="relative">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation()
+                                                                setOpenMenuId(openMenuId === msg.id ? null : msg.id)
+                                                            }}
+                                                            aria-label="Message options"
+                                                            className="p-1 text-gray-300 hover:text-gray-600 rounded-full hover:bg-gray-200/60 transition-colors"
+                                                        >
+                                                            <MoreHorizontal className="h-4 w-4" />
+                                                        </button>
+
+                                                        {openMenuId === msg.id && (
+                                                            <div
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className={`absolute bottom-full mb-1 ${
+                                                                    isOwn ? 'right-0' : 'left-0'
+                                                                } z-30 w-40 rounded-xl bg-white py-1 shadow-xl ring-1 ring-black/10 border border-gray-100`}
+                                                            >
+                                                                {canDelete && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleDeleteMessage(msg.id)}
+                                                                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                                                    >
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                        Delete Message
+                                                                    </button>
+                                                                )}
+                                                                {!isOwn && (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => void handleReportMessage(msg)}
+                                                                            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                                                                        >
+                                                                            <Flag className="h-3.5 w-3.5" />
+                                                                            Report Message
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => void handleBlockUser(msg)}
+                                                                            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                                                        >
+                                                                            <Ban className="h-3.5 w-3.5" />
+                                                                            Block User
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <span className="text-[10px] text-gray-400 mt-0.5 mx-1 tabular-nums">
+                                                {formatMessageTime(msg.created_at)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            )
+                        })
+                    )}
+                    <div ref={bottomRef} />
+                </div>
+
+                {/* Composer Footer */}
+                <div className="px-3 sm:px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3.5 bg-white border-t border-gray-100 shrink-0">
+                    {!canPost ? (
+                        <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5">
+                            <p className="text-xs font-medium text-amber-900 flex items-center gap-1.5">
+                                <Lock className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                                <span>RSVP to this trip to join the chat.</span>
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose()
+                                    window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
+                                }}
+                                className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                            >
+                                RSVP Now
+                            </button>
+                        </div>
+                    ) : (
+                        <form onSubmit={handleSend} className="flex items-end gap-2">
+                            <textarea
+                                value={draft}
+                                onChange={(e) => setDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault()
+                                        void handleSend()
+                                    }
+                                }}
+                                rows={1}
+                                maxLength={2000}
+                                placeholder="Message the trip squad..."
+                                className="flex-1 resize-none max-h-28 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                            />
+                            <button
+                                type="submit"
+                                disabled={sending || !draft.trim()}
+                                aria-label="Send message"
+                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all"
+                            >
+                                {sending ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Send className="h-4 w-4" />
+                                )}
+                            </button>
+                        </form>
+                    )}
+                </div>
+            </div>
+        </div>
+    )
+}

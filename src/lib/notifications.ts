@@ -83,6 +83,8 @@ export function formatActivityDateShort(dateStr?: string | null): string {
     })
 }
 
+export type NotificationKind = ActivityEmailKind | 'trip_chat'
+
 const INVALID_TOKEN_CODES = new Set([
     'messaging/registration-token-not-registered',
     'messaging/invalid-registration-token',
@@ -95,7 +97,7 @@ export async function sendPushToUsers(
         subtitle?: string
         body: string
         url: string
-        type: ActivityEmailKind
+        type: NotificationKind
         tripId: string
     }
 ): Promise<{ sentCount: number; failCount: number }> {
@@ -226,13 +228,14 @@ export interface ActivityNotificationFanoutParams {
     locationName?: string | null
     estimatedCost?: number | null
     changeSummary?: string[]
+    sendEmail?: boolean
 }
 
 /**
- * Fans out an activity notification across all 3 channels:
+ * Fans out an activity notification:
  * 1. In-app notification inbox (Postgres `notifications` table)
  * 2. Native push notifications (iOS APNs + Android FCM via Firebase Admin)
- * 3. Email (via Resend)
+ * 3. Email (only when enabled; disabled by default for activity_added / activity_updated)
  */
 export async function notifyUsersForActivity(
     params: ActivityNotificationFanoutParams
@@ -259,6 +262,10 @@ export async function notifyUsersForActivity(
     const dateLabel = formatActivityDateShort(params.date)
     const timeLabel = formatActivityTime12h(params.time)
 
+    // Activity adds and updates notify on phone (push + in-app) only — never email.
+    const shouldSendEmail =
+        params.sendEmail ?? (params.type !== 'activity_added' && params.type !== 'activity_updated')
+
     // 1. Insert in-app notifications first so badge counts include these new alerts
     let inAppCount = 0
     try {
@@ -280,19 +287,30 @@ export async function notifyUsersForActivity(
         console.error('[Notifications] In-app insert exception:', err)
     }
 
-    // 2. Fetch recipient profiles for emails + send push notifications in parallel
+    // 2. Send native phone push notifications (+ fetch email profiles only when sending email)
+    const pushPromise = sendPushToUsers(uniqueRecipients, {
+        title: params.title,
+        subtitle: params.subtitle || params.tripName,
+        body: params.body,
+        url: relativeUrl,
+        type: params.type,
+        tripId: params.tripId,
+    }).catch((err) => {
+        console.error('[Notifications] Push error:', err)
+        return { sentCount: 0, failCount: 0 }
+    })
+
+    if (!shouldSendEmail) {
+        const pushResult = await pushPromise
+        return {
+            inAppCount,
+            pushSent: pushResult.sentCount,
+            emailSent: 0,
+        }
+    }
+
     const [pushResult, profilesResult] = await Promise.all([
-        sendPushToUsers(uniqueRecipients, {
-            title: params.title,
-            subtitle: params.subtitle || params.tripName,
-            body: params.body,
-            url: relativeUrl,
-            type: params.type,
-            tripId: params.tripId,
-        }).catch((err) => {
-            console.error('[Notifications] Push error:', err)
-            return { sentCount: 0, failCount: 0 }
-        }),
+        pushPromise,
         admin
             .from('profiles')
             .select('id, email, first_name, full_name')
@@ -336,5 +354,73 @@ export async function notifyUsersForActivity(
         inAppCount,
         pushSent: pushResult.sentCount,
         emailSent,
+    }
+}
+
+export interface TripChatNotificationParams {
+    recipientUserIds: string[]
+    tripId: string
+    tripName: string
+    senderName: string
+    messagePreview: string
+}
+
+/**
+ * Fans out a trip chat notification to phone push + in-app notification inbox (no email).
+ */
+export async function notifyUsersForTripChat(
+    params: TripChatNotificationParams
+): Promise<{ inAppCount: number; pushSent: number }> {
+    const uniqueRecipients = Array.from(new Set(params.recipientUserIds.filter(Boolean)))
+    if (uniqueRecipients.length === 0) {
+        return { inAppCount: 0, pushSent: 0 }
+    }
+
+    const admin = getAdminSupabase()
+    if (!admin) {
+        console.warn('[Notifications] SUPABASE_SERVICE_ROLE_KEY not configured; skipping chat notification fan-out.')
+        return { inAppCount: 0, pushSent: 0 }
+    }
+
+    const relativeUrl = `/trips/${params.tripId}?chat=1`
+    const trimmedPreview = params.messagePreview.trim()
+    const body = trimmedPreview.length > 140 ? `${trimmedPreview.slice(0, 137)}...` : trimmedPreview
+    const title = `${params.senderName} in ${params.tripName}`
+
+    let inAppCount = 0
+    try {
+        const rows = uniqueRecipients.map((uid) => ({
+            user_id: uid,
+            trip_id: params.tripId,
+            type: 'trip_chat' as const,
+            title,
+            body,
+            url: relativeUrl,
+        }))
+        const { error: insertError } = await admin.from('notifications').insert(rows)
+        if (insertError) {
+            console.error('[Notifications] Failed to insert chat in-app notifications:', insertError)
+        } else {
+            inAppCount = rows.length
+        }
+    } catch (err) {
+        console.error('[Notifications] Chat in-app insert exception:', err)
+    }
+
+    const pushResult = await sendPushToUsers(uniqueRecipients, {
+        title: params.senderName,
+        subtitle: params.tripName,
+        body,
+        url: relativeUrl,
+        type: 'trip_chat',
+        tripId: params.tripId,
+    }).catch((err) => {
+        console.error('[Notifications] Chat push error:', err)
+        return { sentCount: 0, failCount: 0 }
+    })
+
+    return {
+        inAppCount,
+        pushSent: pushResult.sentCount,
     }
 }

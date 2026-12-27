@@ -19,6 +19,7 @@ import TripHeaderGoingButton from '@/components/trips/TripHeaderGoingButton'
 import TripFloatingNav from '@/components/trips/TripFloatingNav'
 import TripQuickActions from '@/components/trips/TripQuickActions'
 import RsvpRequiredBanner from '@/components/trips/RsvpRequiredBanner'
+import TripChatButton from '@/components/trips/TripChatButton'
 
 const TripWalkthrough = dynamic(() => import('@/components/trips/TripWalkthrough'))
 
@@ -85,7 +86,8 @@ export default async function TripDetailsPage({ params }: PageProps) {
     const [
         { data: trip, error: tripError },
         { data: participantsData, error: participantsError },
-        { data: activitiesData }
+        { data: activitiesData },
+        chatCountResult
     ] = await Promise.all([
         supabase
             .from('trips')
@@ -110,8 +112,14 @@ export default async function TripDetailsPage({ params }: PageProps) {
                 username
             )
         `).eq('trip_id', id),
-        supabase.from('activities').select('name, requires_gps').order('name', { ascending: true })
+        supabase.from('activities').select('name, requires_gps').order('name', { ascending: true }),
+        supabase
+            .from('trip_messages')
+            .select('id', { count: 'exact', head: true })
+            .eq('trip_id', id)
     ])
+
+    const chatMessageCount = chatCountResult.error ? 0 : (chatCountResult.count || 0)
 
     if (tripError || !trip) {
         console.error('Trip fetch error details:', {
@@ -316,25 +324,35 @@ export default async function TripDetailsPage({ params }: PageProps) {
                             Trips
                         </Link>
                     </div>
-                    <div className="md:flex md:items-center md:justify-between gap-4">
-                        <div className="min-w-0 flex-1">
-                            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-gray-900">
-                                {trip.name}
-                            </h1>
-                            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm text-gray-600">
-                                <div className="flex items-center font-medium">
-                                    <Calendar className="mr-1.5 h-4 w-4 flex-shrink-0 text-indigo-500" />
-                                    {trip.start_date ? formatDate(trip.start_date, 'MMM d') : 'TBD'}
-                                    {trip.end_date && ` – ${formatDate(trip.end_date)}`}
-                                </div>
-                                <div className="flex items-center">
-                                    <User className="mr-1.5 h-4 w-4 flex-shrink-0 text-gray-400" />
-                                    {owner?.full_name || 'Unknown'}
-                                </div>
-                                <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
+                    <div className="flex items-start justify-between gap-3">
+                        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-gray-900 min-w-0">
+                            {trip.name}
+                        </h1>
+                        {user && (
+                            <TripChatButton
+                                tripId={trip.id}
+                                tripName={trip.name}
+                                currentUserId={user.id}
+                                canPost={Boolean(isUserGoing || isOwner || isAdmin)}
+                                isAdminOrOwner={Boolean(isOwner || isAdmin)}
+                                initialMessageCount={chatMessageCount}
+                            />
+                        )}
+                    </div>
+                    <div className="mt-2.5 md:flex md:items-center md:justify-between gap-4">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm text-gray-600">
+                            <div className="flex items-center font-medium">
+                                <Calendar className="mr-1.5 h-4 w-4 flex-shrink-0 text-indigo-500" />
+                                {trip.start_date ? formatDate(trip.start_date, 'MMM d') : 'TBD'}
+                                {trip.end_date && ` – ${formatDate(trip.end_date)}`}
                             </div>
+                            <div className="flex items-center">
+                                <User className="mr-1.5 h-4 w-4 flex-shrink-0 text-gray-400" />
+                                {owner?.full_name || 'Unknown'}
+                            </div>
+                            <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
                         </div>
-                        <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2 md:ml-4 md:mt-0">
+                        <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2 md:mt-0">
                             <TripRSVPButton
                                 trip={rsvpTrip}
                                 initialData={userParticipation}
