@@ -122,18 +122,6 @@ export default function TripLegItem({
     // Key: "dayIdx-actIdx", Value: string[] of participant IDs
     const [optimisticParticipants, setOptimisticParticipants] = useState<Record<string, string[]>>({})
 
-    // Auto-scroll to today
-    useEffect(() => {
-        if (!isOpen) return
-        const todayStr = format(new Date(), 'yyyy-MM-dd')
-        const element = document.getElementById(`day-${todayStr}`)
-        if (!element) return
-        const timer = setTimeout(() => {
-            element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        }, 500)
-        return () => clearTimeout(timer)
-    }, [isOpen])
-
     // Clear optimistic state when server data updates
     useEffect(() => {
         setOptimisticParticipants({})

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
     DollarSign,
     Calendar,
@@ -26,25 +26,25 @@ const BASE_NAV_ITEMS: NavItem[] = [
         id: 'details',
         label: 'Cost & Overview',
         shortLabel: 'Overview',
-        icon: <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />,
+        icon: <DollarSign className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
     },
     {
         id: 'itinerary',
         label: 'Itinerary',
         shortLabel: 'Itinerary',
-        icon: <Calendar className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />,
+        icon: <Calendar className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
     },
     {
         id: 'photos',
         label: 'Photos',
         shortLabel: 'Photos',
-        icon: <ImageIcon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />,
+        icon: <ImageIcon className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
     },
     {
         id: 'whos-coming',
         label: "Who's Coming",
         shortLabel: 'Squad',
-        icon: <Users className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />,
+        icon: <Users className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
     },
 ]
 
@@ -52,12 +52,23 @@ const NOT_COMING_NAV_ITEM: NavItem = {
     id: 'not-coming',
     label: "Who's Not Coming",
     shortLabel: 'Declined',
-    icon: <UserX className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />,
+    icon: <UserX className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
 }
 
 export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNavProps) {
     const [activeId, setActiveId] = useState<string>('details')
     const navItems = hasNotComing ? [...BASE_NAV_ITEMS, NOT_COMING_NAV_ITEM] : BASE_NAV_ITEMS
+
+    // Always start at the top of the trip page (so Now Playing & Up Next are immediately visible)
+    // unless the user navigated directly to a specific section hash.
+    useEffect(() => {
+        if (typeof window === 'undefined' || window.location.hash) return
+        const main = document.querySelector('main')
+        if (main) {
+            main.scrollTo({ top: 0, behavior: 'auto' })
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' })
+    }, [])
 
     const handleNavClick = (id: string) => {
         if (typeof window === 'undefined') return
@@ -89,7 +100,7 @@ export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNa
                 id="walkthrough-nav"
                 className="sm:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80 print:hidden"
             >
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2">
+                <div className={`grid ${navItems.length === 5 ? 'grid-cols-5' : 'grid-cols-4'} items-center gap-1 px-2 py-1.5`}>
                     {navItems.map((item) => {
                         const isActive = activeId === item.id
                         return (
@@ -97,14 +108,18 @@ export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNa
                                 key={item.id}
                                 type="button"
                                 onClick={() => handleNavClick(item.id)}
-                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                                className={`min-w-0 inline-flex items-center justify-center rounded-full font-bold transition-all active:scale-95 whitespace-nowrap ${
+                                    navItems.length === 5
+                                        ? 'flex-col gap-0.5 px-1 py-1 text-[10px] leading-tight'
+                                        : 'gap-1 px-1.5 py-1.5 text-[11px] leading-none'
+                                } ${
                                     isActive
                                         ? 'bg-indigo-600 text-white shadow-xs'
                                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200/80'
                                 }`}
                             >
                                 {item.icon}
-                                <span>{item.shortLabel}</span>
+                                <span className="truncate">{item.shortLabel}</span>
                             </button>
                         )
                     })}
