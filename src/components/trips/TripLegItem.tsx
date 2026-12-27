@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Bell, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink, CloudSun } from 'lucide-react'
+import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink, CloudSun } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO, isAfter } from 'date-fns'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
@@ -105,7 +105,7 @@ export default function TripLegItem({
     const [isOpen, setIsOpen] = useState(() => {
         // If there's only one leg, expand it by default
         if (totalLegs === 1) return true
-        
+
         // If there are multiple legs, collapse everything by default (ignoring current dates as requested)
         if (totalLegs > 1) return false
 
@@ -403,11 +403,10 @@ export default function TripLegItem({
                                         <button
                                             type="button"
                                             onClick={() => setViewMode('list')}
-                                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${
-                                                viewMode === 'list'
-                                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                                    : 'text-gray-500 hover:text-gray-800'
-                                            }`}
+                                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${viewMode === 'list'
+                                                ? 'bg-white text-indigo-600 shadow-sm'
+                                                : 'text-gray-500 hover:text-gray-800'
+                                                }`}
                                         >
                                             <List className="h-3.5 w-3.5" />
                                             List View
@@ -415,11 +414,10 @@ export default function TripLegItem({
                                         <button
                                             type="button"
                                             onClick={() => setViewMode('calendar')}
-                                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${
-                                                viewMode === 'calendar'
-                                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                                    : 'text-gray-500 hover:text-gray-800'
-                                            }`}
+                                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md transition-all ${viewMode === 'calendar'
+                                                ? 'bg-white text-indigo-600 shadow-sm'
+                                                : 'text-gray-500 hover:text-gray-800'
+                                                }`}
                                         >
                                             <Calendar className="h-3.5 w-3.5" />
                                             Calendar View
@@ -447,474 +445,525 @@ export default function TripLegItem({
                                     />
                                 ) : (
                                     fullSchedule.length > 0 ? (
-                                    fullSchedule.map((day, dIdx) => {
-                                        const isToday = day.date.split('T')[0] === todayStr
-                                        return (
-                                            <div key={dIdx} id={`day-${day.date.split('T')[0]}`} className="space-y-4">
-                                                <div className="flex items-center">
-                                                    <h4 className={`w-full flex items-center justify-between text-sm sm:text-base font-bold text-white uppercase tracking-wider px-4 py-2 rounded-full shadow-sm ${isToday ? 'bg-gradient-to-r from-indigo-600 to-violet-600 ring-4 ring-indigo-50' : 'bg-indigo-600'}`}>
-                                                        <div className="flex items-center gap-2">
-                                                            <Clock className="h-4 w-4" />
-                                                            {formatDate(day.date, 'EEEE, MMM d')}
-                                                        </div>
-                                                        {isToday && (
-                                                            <span className="bg-white text-indigo-600 px-2 py-0.5 rounded-full text-[11px] animate-pulse">
-                                                                Today
-                                                            </span>
-                                                        )}
-                                                    </h4>
-                                                </div>
+                                        fullSchedule.map((day, dIdx) => {
+                                            const isToday = day.date.split('T')[0] === todayStr
+                                            return (
+                                                <div key={dIdx} id={`day-${day.date.split('T')[0]}`} className="space-y-4">
+                                                    <div className="flex items-center">
+                                                        <h4 className={`w-full flex items-center justify-between text-sm sm:text-base font-bold text-white uppercase tracking-wider px-4 py-2 rounded-full shadow-sm ${isToday ? 'bg-gradient-to-r from-indigo-600 to-violet-600 ring-4 ring-indigo-50' : 'bg-indigo-600'}`}>
+                                                            <div className="flex items-center gap-2">
+                                                                <Clock className="h-4 w-4" />
+                                                                {formatDate(day.date, 'EEEE, MMM d')}
+                                                            </div>
+                                                            {isToday && (
+                                                                <span className="bg-white text-indigo-600 px-2 py-0.5 rounded-full text-[11px] animate-pulse">
+                                                                    Today
+                                                                </span>
+                                                            )}
+                                                        </h4>
+                                                    </div>
 
-                                                {day.activities.length === 0 ? (
-                                                    <div className="text-center py-8 border-2 border-dashed border-gray-100 rounded-xl bg-gray-50/30">
-                                                        <Clock className="h-6 w-6 text-gray-200 mx-auto mb-2" />
-                                                        <p className="text-xs text-gray-400">No activities scheduled for this day.</p>
-                                                        {(isAdminOrOwner || isUserGoing) && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenAddActivity(day.date)}
-                                                                className="mt-3 text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 mx-auto bg-indigo-50 px-4 py-2 rounded-full transition-colors border border-indigo-100 shadow-sm"
-                                                            >
+                                                    {day.activities.length === 0 ? (
+                                                        <div className="text-center py-8 border-2 border-dashed border-gray-100 rounded-xl bg-gray-50/30">
+                                                            <Clock className="h-6 w-6 text-gray-200 mx-auto mb-2" />
+                                                            <p className="text-xs text-gray-400">No activities scheduled for this day.</p>
+                                                            {(isAdminOrOwner || isUserGoing) && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleOpenAddActivity(day.date)}
+                                                                    className="mt-3 text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 mx-auto bg-indigo-50 px-4 py-2 rounded-full transition-colors border border-indigo-100 shadow-sm"
+                                                                >
                                                                     <Plus className="h-3.5 w-3.5" />
                                                                     Add Activity
                                                                 </button>
                                                             )}
-                                                    </div>
-                                                ) : (
-                                                    <div className="space-y-2.5 sm:space-y-0 relative">
-                                                        <div className="hidden sm:block absolute left-[39px] top-6 bottom-6 w-0.5 bg-indigo-50" />
-                                                        {day.activities.map((item, iIdx) => {
-                                                            const optimisticKey = `${dIdx}-${iIdx}`
-                                                            const currentParticipants = optimisticParticipants[optimisticKey] !== undefined
-                                                                ? optimisticParticipants[optimisticKey]
-                                                                : (item.participants || [])
-                                                            const isParticipating = userId && currentParticipants.includes(userId)
-                                                            const formattedTime = (() => {
-                                                                const [h, m] = item.time.split(':')
-                                                                const hour = parseInt(h)
-                                                                const ampm = hour >= 12 ? 'PM' : 'AM'
-                                                                const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour)
-                                                                return `${displayHour}:${m || '00'} ${ampm}`
-                                                            })()
+                                                        </div>
+                                                    ) : (
+                                                        <div className="space-y-3">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
+                                                                {day.activities
+                                                                    .map((item, iIdx) => ({ item, iIdx }))
+                                                                    .sort((a, b) => (a.item.time || '').localeCompare(b.item.time || ''))
+                                                                    .map(({ item, iIdx }) => {
+                                                                        const optimisticKey = `${dIdx}-${iIdx}`
+                                                                        const currentParticipants = optimisticParticipants[optimisticKey] !== undefined
+                                                                            ? optimisticParticipants[optimisticKey]
+                                                                            : (item.participants || [])
+                                                                        const isParticipating = userId && currentParticipants.includes(userId)
+                                                                        const formattedTime = (() => {
+                                                                            const [h, m] = item.time.split(':')
+                                                                            const hour = parseInt(h)
+                                                                            const ampm = hour >= 12 ? 'PM' : 'AM'
+                                                                            const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour)
+                                                                            return `${displayHour}:${m || '00'} ${ampm}`
+                                                                        })()
 
-                                                            return (
-                                                                <div key={iIdx} className="relative flex items-start gap-0 sm:gap-4 sm:py-3 group">
-                                                                    <div className="hidden sm:block w-20 pt-1.5 text-xs font-bold text-indigo-400 text-right tabular-nums uppercase">
-                                                                        {formattedTime}
-                                                                    </div>
-                                                                    <div className={`hidden sm:block relative z-10 mt-1.5 w-2 h-2 rounded-full ring-4 ring-white transition-colors ${isParticipating ? 'bg-green-500' : 'bg-indigo-200 group-hover:bg-indigo-600'}`} />
-                                                                    <div className={`flex-1 min-w-0 rounded-2xl sm:rounded-xl p-3.5 sm:p-3 transition-all border cursor-pointer active:scale-[0.99] sm:active:scale-100 ${isParticipating
-                                                                        ? 'bg-green-50/90 border-green-200 hover:bg-green-100/80'
-                                                                        : 'bg-white sm:bg-gray-50 border-gray-200/80 sm:border-transparent shadow-xs sm:shadow-none group-hover:bg-indigo-50/50 group-hover:border-indigo-100 hover:bg-white hover:shadow-md'
-                                                                        }`}
-                                                                        onClick={() => setViewingActivity({
-                                                                            dayDate: day.date,
-                                                                            index: iIdx,
-                                                                            data: item
-                                                                        })}
-                                                                    >
-                                                                        <div className="flex flex-col sm:flex-row justify-between items-start gap-3 sm:gap-4 w-full">
-                                                                            {/* Left Side: Mobile Time Pill, Name, and Links */}
-                                                                            <div className="flex flex-col gap-1.5 flex-1 min-w-0 w-full">
-                                                                                <div className="flex sm:hidden items-center justify-between gap-2">
-                                                                                    <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 tabular-nums">
-                                                                                        <Clock className="h-3 w-3" />
-                                                                                        {formattedTime}
-                                                                                    </span>
-                                                                                    {item.estimated_cost && item.estimated_cost > 0 ? (
-                                                                                        <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-700">
-                                                                                            ${item.estimated_cost}
-                                                                                        </span>
-                                                                                    ) : null}
-                                                                                </div>
-                                                                                {/* 1. Activity Name */}
-                                                                                <p className="text-sm font-bold text-gray-900 leading-snug">{item.description}</p>
+                                                                        return (
+                                                                            <div
+                                                                                key={iIdx}
+                                                                                className={`relative h-full min-w-0 rounded-2xl p-3 transition-all border cursor-pointer active:scale-[0.99] sm:active:scale-100 ${isParticipating
+                                                                                    ? 'bg-green-50/90 border-green-200 hover:bg-green-100/80'
+                                                                                    : 'bg-white border-gray-200/80 shadow-xs hover:border-indigo-200 hover:shadow-md'
+                                                                                    }`}
+                                                                                onClick={() => setViewingActivity({
+                                                                                    dayDate: day.date,
+                                                                                    index: iIdx,
+                                                                                    data: item
+                                                                                })}
+                                                                            >
+                                                                                <div className="flex items-stretch gap-2 h-full w-full">
+                                                                                    {/* Main Card Content */}
+                                                                                    <div className="flex flex-col justify-between gap-2.5 flex-1 min-w-0">
+                                                                                        {/* Top: Time, Cost, Title, Links */}
+                                                                                        <div className="flex flex-col gap-1.5 min-w-0">
+                                                                                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                                                                                <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 tabular-nums">
+                                                                                                    <Clock className="h-3 w-3 shrink-0" />
+                                                                                                    {formattedTime}
+                                                                                                </span>
+                                                                                                {item.estimated_cost && item.estimated_cost > 0 ? (
+                                                                                                    <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-700">
+                                                                                                        ${item.estimated_cost}
+                                                                                                    </span>
+                                                                                                ) : null}
+                                                                                            </div>
 
-                                                                                {/* 2. Directions & Website URL */}
-                                                                                {(item.location_name || item.url) && (
-                                                                                    <div className="flex flex-wrap items-center gap-3">
-                                                                                        {item.location_name && (
-                                                                                            <a
-                                                                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location_name)}`}
-                                                                                                target="_blank"
-                                                                                                rel="noopener noreferrer"
-                                                                                                className="inline-flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 hover:text-indigo-800 hover:underline"
-                                                                                                onClick={(e) => e.stopPropagation()}
-                                                                                            >
-                                                                                                <MapPin className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                                                                                                <span className="truncate">Get Directions</span>
-                                                                                            </a>
-                                                                                        )}
-                                                                                        {item.url && (
-                                                                                            <a
-                                                                                                href={item.url}
-                                                                                                target="_blank"
-                                                                                                rel="noopener noreferrer"
-                                                                                                className="inline-flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 hover:text-indigo-800 hover:underline font-medium"
-                                                                                                onClick={(e) => e.stopPropagation()}
-                                                                                            >
-                                                                                                <Globe className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                                                                                                <span>Website</span>
-                                                                                                <ExternalLink className="h-2.5 w-2.5" />
-                                                                                            </a>
-                                                                                        )}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
+                                                                                            {/* Activity Name */}
+                                                                                            <p className="text-sm font-bold text-gray-900 leading-snug break-words">{item.description}</p>
 
-                                                                            {/* Right Side: Actions and Participation (Rows 3, 4, 5, 6 on mobile) */}
-                                                                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
-                                                                                {/* 3. Action Buttons */}
-                                                                                {(isAdminOrOwner || item.creator_id === userId) && (
-                                                                                    <div className="flex items-center gap-4 py-1 border-y border-gray-100 sm:border-0 sm:py-0">
-                                                                                        <button
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation()
-                                                                                                toast.info('Text invite feature coming soon!')
-                                                                                            }}
-                                                                                            className="p-1 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-full transition-colors"
-                                                                                            title="Send text invite"
-                                                                                        >
-                                                                                            <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                        </button>
-                                                                                        <button
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation()
-                                                                                                toast.info('Reminder feature coming soon!')
-                                                                                            }}
-                                                                                            className="p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors"
-                                                                                            title="Send reminder"
-                                                                                        >
-                                                                                            <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                        </button>
-                                                                                        <button
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation()
-                                                                                                handleEditActivity(day.date, iIdx, item)
-                                                                                            }}
-                                                                                            className="p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
-                                                                                            title="Edit activity"
-                                                                                        >
-                                                                                            <Pencil className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                        </button>
-                                                                                        <button
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation()
-                                                                                                handleDuplicateActivity(day.date, item)
-                                                                                            }}
-                                                                                            className="p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
-                                                                                            title="Duplicate activity"
-                                                                                        >
-                                                                                            <Copy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                        </button>
-                                                                                        <button
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation()
-                                                                                                handleDeleteActivity(day.date, iIdx, item.description)
-                                                                                            }}
-                                                                                            className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors"
-                                                                                            title="Remove activity"
-                                                                                        >
-                                                                                            <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                        </button>
-                                                                                    </div>
-                                                                                )}
-
-                                                                                {/* 4. Who's Coming / Committed Count */}
-                                                                                {currentParticipants.length > 0 && participants && (
-                                                                                    <div className="flex items-center gap-2">
-                                                                                        <div className="flex -space-x-2">
-                                                                                            {currentParticipants.slice(0, 3).map((pId) => {
-                                                                                                const p = participantMap.get(pId)
-                                                                                                if (!p) return null
-                                                                                                const displayName = p.profile?.full_name || p.profile?.username || 'Guest'
-                                                                                                return p.profile?.avatar_url ? (
-                                                                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                                                                    <img
-                                                                                                        key={pId}
-                                                                                                        src={p.profile.avatar_url}
-                                                                                                        alt={displayName}
-                                                                                                        title={displayName}
-                                                                                                        width={24}
-                                                                                                        height={24}
-                                                                                                        loading="lazy"
-                                                                                                        decoding="async"
-                                                                                                        className="h-6 w-6 rounded-full object-cover ring-2 ring-white"
-                                                                                                    />
-                                                                                                ) : (
-                                                                                                    <div
-                                                                                                        key={pId}
-                                                                                                        title={displayName}
-                                                                                                        className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 ring-2 ring-white flex items-center justify-center text-[10px] font-bold"
-                                                                                                    >
-                                                                                                        {displayName.charAt(0).toUpperCase()}
-                                                                                                    </div>
-                                                                                                )
-                                                                                            })}
-                                                                                            {currentParticipants.length > 3 && (
-                                                                                                <div className="h-6 w-6 rounded-full bg-gray-100 ring-2 ring-white flex items-center justify-center text-[10px] font-medium text-gray-600">
-                                                                                                    +{currentParticipants.length - 3}
+                                                                                            {/* Directions & Website URL */}
+                                                                                            {(item.location_name || item.url) && (
+                                                                                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                                                                                    {item.location_name && (
+                                                                                                        <a
+                                                                                                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location_name)}`}
+                                                                                                            target="_blank"
+                                                                                                            rel="noopener noreferrer"
+                                                                                                            className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800 hover:underline"
+                                                                                                            onClick={(e) => e.stopPropagation()}
+                                                                                                        >
+                                                                                                            <MapPin className="h-3 w-3 shrink-0" />
+                                                                                                            <span className="truncate">Directions</span>
+                                                                                                        </a>
+                                                                                                    )}
+                                                                                                    {item.url && (
+                                                                                                        <a
+                                                                                                            href={item.url}
+                                                                                                            target="_blank"
+                                                                                                            rel="noopener noreferrer"
+                                                                                                            className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800 hover:underline font-medium"
+                                                                                                            onClick={(e) => e.stopPropagation()}
+                                                                                                        >
+                                                                                                            <Globe className="h-3 w-3 shrink-0" />
+                                                                                                            <span>Website</span>
+                                                                                                            <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                                                                                                        </a>
+                                                                                                    )}
                                                                                                 </div>
                                                                                             )}
                                                                                         </div>
-                                                                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isParticipating ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
-                                                                                            {currentParticipants.length} {currentParticipants.length === 1 ? 'committed' : 'committed'}
-                                                                                        </span>
-                                                                                    </div>
-                                                                                )}
 
-                                                                                {/* 5. Cost & Pay Button */}
-                                                                                {(item.estimated_cost && item.estimated_cost > 0) || item.venmo_link ? (
-                                                                                    <div className="flex flex-wrap items-center gap-2">
-                                                                                        {item.estimated_cost && item.estimated_cost > 0 && (
-                                                                                            <div className="text-[11px] font-bold text-gray-700 bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">
-                                                                                                ${item.estimated_cost}
-                                                                                            </div>
-                                                                                        )}
-                                                                                        {item.venmo_link && item.estimated_cost && isParticipating && (
-                                                                                            <div className="flex items-center gap-1.5 bg-indigo-50/50 p-1 rounded-full border border-indigo-100">
-                                                                                                {(() => {
-                                                                                                    const key = `${dIdx}-${iIdx}`
-                                                                                                    const multiplier = multipliers[key] || 1
-
-                                                                                                    const getVenmoUrl = () => {
-                                                                                                        const phoneOrUser = item.venmo_link?.replace('@', '')
-                                                                                                        const amount = (item.estimated_cost || 0) * multiplier
-                                                                                                        const note = encodeURIComponent(`${item.description} - ${multiplier} person${multiplier > 1 ? 's' : ''}`)
-                                                                                                        return `https://venmo.com/?txn=pay&recipients=${phoneOrUser}&amount=${amount}&note=${note}`
-                                                                                                    }
-
-                                                                                                    return (
-                                                                                                        <>
-                                                                                                            <div className="flex items-center bg-white rounded-full border border-indigo-100 px-1">
-                                                                                                                <button
-                                                                                                                    onClick={(e) => {
-                                                                                                                        e.stopPropagation()
-                                                                                                                        setMultipliers(prev => ({ ...prev, [key]: Math.max(1, (prev[key] || 1) - 1) }))
-                                                                                                                    }}
-                                                                                                                    className="w-5 h-5 flex items-center justify-center text-indigo-600 hover:bg-indigo-50 rounded-full text-xs font-bold"
+                                                                                        {/* Bottom: Committed Avatars, Venmo Pay, and Going / Join Button */}
+                                                                                        <div className="flex flex-col gap-2 mt-auto pt-1">
+                                                                                            {currentParticipants.length > 0 && participants && (
+                                                                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                                                                    <div className="flex -space-x-2">
+                                                                                                        {currentParticipants.slice(0, 3).map((pId) => {
+                                                                                                            const p = participantMap.get(pId)
+                                                                                                            if (!p) return null
+                                                                                                            const displayName = p.profile?.full_name || p.profile?.username || 'Guest'
+                                                                                                            return p.profile?.avatar_url ? (
+                                                                                                                // eslint-disable-next-line @next/next/no-img-element
+                                                                                                                <img
+                                                                                                                    key={pId}
+                                                                                                                    src={p.profile.avatar_url}
+                                                                                                                    alt={displayName}
+                                                                                                                    title={displayName}
+                                                                                                                    width={22}
+                                                                                                                    height={22}
+                                                                                                                    loading="lazy"
+                                                                                                                    decoding="async"
+                                                                                                                    className="h-5 w-5 rounded-full object-cover ring-2 ring-white"
+                                                                                                                />
+                                                                                                            ) : (
+                                                                                                                <div
+                                                                                                                    key={pId}
+                                                                                                                    title={displayName}
+                                                                                                                    className="h-5 w-5 rounded-full bg-indigo-100 text-indigo-700 ring-2 ring-white flex items-center justify-center text-[9px] font-bold"
                                                                                                                 >
-                                                                                                                    -
-                                                                                                                </button>
-                                                                                                                <span className="w-4 text-center text-[10px] font-bold text-indigo-600">{multiplier}</span>
-                                                                                                                <button
-                                                                                                                    onClick={(e) => {
-                                                                                                                        e.stopPropagation()
-                                                                                                                        setMultipliers(prev => ({ ...prev, [key]: (prev[key] || 1) + 1 }))
-                                                                                                                    }}
-                                                                                                                    className="w-5 h-5 flex items-center justify-center text-indigo-600 hover:bg-indigo-50 rounded-full text-xs font-bold"
-                                                                                                                >
-                                                                                                                    +
-                                                                                                                </button>
+                                                                                                                    {displayName.charAt(0).toUpperCase()}
+                                                                                                                </div>
+                                                                                                            )
+                                                                                                        })}
+                                                                                                        {currentParticipants.length > 3 && (
+                                                                                                            <div className="h-5 w-5 rounded-full bg-gray-100 ring-2 ring-white flex items-center justify-center text-[9px] font-medium text-gray-600">
+                                                                                                                +{currentParticipants.length - 3}
                                                                                                             </div>
-                                                                                                            <a
-                                                                                                                href={getVenmoUrl()}
-                                                                                                                target="_blank"
-                                                                                                                rel="noopener noreferrer"
-                                                                                                                onClick={(e) => e.stopPropagation()}
-                                                                                                                className="inline-flex items-center gap-1 px-3 py-1 bg-[#3396cd] hover:bg-[#2b7fad] text-white rounded-full text-[11px] font-bold transition-colors shadow-sm"
-                                                                                                            >
-                                                                                                                Pay ${((item.estimated_cost || 0) * multiplier).toFixed(2)}
-                                                                                                            </a>
-                                                                                                        </>
-                                                                                                    )
-                                                                                                })()}
-                                                                                            </div>
-                                                                                        )}
-                                                                                    </div>
-                                                                                ) : null}
-
-                                                                                {/* 6. Going, + Join, or RSVP to Join Button */}
-                                                                                {userId && (
-                                                                                    !isParticipating && !isUserGoing ? (
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation()
-                                                                                                promptRsvp()
-                                                                                            }}
-                                                                                            className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:px-3 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold transition-all shadow-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-95 whitespace-nowrap"
-                                                                                        >
-                                                                                            <Lock className="w-3.5 h-3.5" />
-                                                                                            RSVP to Join
-                                                                                        </button>
-                                                                                    ) : (
-                                                                                        <button
-                                                                                            onClick={async (e) => {
-                                                                                                e.stopPropagation()
-                                                                                                void triggerHaptic('light')
-
-                                                                                                // Optimistic update
-                                                                                                let newParticipants = [...currentParticipants]
-                                                                                                if (isParticipating) {
-                                                                                                    newParticipants = newParticipants.filter(id => id !== userId)
-                                                                                                } else {
-                                                                                                    newParticipants.push(userId)
-                                                                                                }
-
-                                                                                                setOptimisticParticipants(prev => ({
-                                                                                                    ...prev,
-                                                                                                    [optimisticKey]: newParticipants
-                                                                                                }))
-
-                                                                                                if (loadingActivity) return
-                                                                                                setLoadingActivity({ dayIdx: dIdx, actIdx: iIdx })
-
-                                                                                                try {
-                                                                                                    const res = await toggleActivityParticipation(tripId, legIndex, day.date, iIdx)
-                                                                                                    if (res && !res.success) {
-                                                                                                        toast.error(res.message || 'Failed to update participation')
-                                                                                                        setOptimisticParticipants(prev => {
-                                                                                                            const copy = { ...prev }
-                                                                                                            delete copy[optimisticKey]
-                                                                                                            return copy
-                                                                                                        })
-                                                                                                    } else {
-                                                                                                        void triggerHaptic('success')
-                                                                                                        router.refresh()
-                                                                                                    }
-                                                                                                } catch (error) {
-                                                                                                    console.error('Failed to toggle participation', error)
-                                                                                                    toast.error('Failed to update participation')
-                                                                                                    setOptimisticParticipants(prev => {
-                                                                                                        const copy = { ...prev }
-                                                                                                        delete copy[optimisticKey]
-                                                                                                        return copy
-                                                                                                    })
-                                                                                                } finally {
-                                                                                                    setLoadingActivity(null)
-                                                                                                }
-                                                                                            }}
-                                                                                            disabled={!!loadingActivity}
-                                                                                            className={`
-                                                                                                w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:px-2.5 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold transition-all shadow-sm
-                                                                                                ${isParticipating
-                                                                                                    ? 'bg-green-100 text-green-700 border border-green-200 hover:bg-red-50 hover:text-red-600 hover:border-red-100'
-                                                                                                    : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                                                                                                }
-                                                                                                ${loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? 'cursor-wait' : ''}
-                                                                                            `}
-                                                                                        >
-                                                                                            {loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? (
-                                                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                                                            ) : isParticipating ? (
-                                                                                                <>
-                                                                                                    <Check className="w-3.5 h-3.5" />
-                                                                                                    Going
-                                                                                                </>
-                                                                                            ) : (
-                                                                                                <>
-                                                                                                    <Plus className="w-3.5 h-3.5" />
-                                                                                                    Join Activity
-                                                                                                </>
+                                                                                                        )}
+                                                                                                    </div>
+                                                                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isParticipating ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                                                                                                        {currentParticipants.length} going
+                                                                                                    </span>
+                                                                                                </div>
                                                                                             )}
-                                                                                        </button>
-                                                                                    )
-                                                                                )}
+
+                                                                                            {item.venmo_link && item.estimated_cost && item.estimated_cost > 0 && isParticipating && (
+                                                                                                <div className="flex flex-wrap items-center gap-1 bg-indigo-50/50 p-1 rounded-xl border border-indigo-100">
+                                                                                                    {(() => {
+                                                                                                        const key = `${dIdx}-${iIdx}`
+                                                                                                        const multiplier = multipliers[key] || 1
+
+                                                                                                        const getVenmoUrl = () => {
+                                                                                                            const phoneOrUser = item.venmo_link?.replace('@', '')
+                                                                                                            const amount = (item.estimated_cost || 0) * multiplier
+                                                                                                            const note = encodeURIComponent(`${item.description} - ${multiplier} person${multiplier > 1 ? 's' : ''}`)
+                                                                                                            return `https://venmo.com/?txn=pay&recipients=${phoneOrUser}&amount=${amount}&note=${note}`
+                                                                                                        }
+
+                                                                                                        return (
+                                                                                                            <>
+                                                                                                                <div className="flex items-center bg-white rounded-full border border-indigo-100 px-1">
+                                                                                                                    <button
+                                                                                                                        type="button"
+                                                                                                                        onClick={(e) => {
+                                                                                                                            e.stopPropagation()
+                                                                                                                            setMultipliers(prev => ({ ...prev, [key]: Math.max(1, (prev[key] || 1) - 1) }))
+                                                                                                                        }}
+                                                                                                                        className="w-5 h-5 flex items-center justify-center text-indigo-600 hover:bg-indigo-50 rounded-full text-xs font-bold"
+                                                                                                                    >
+                                                                                                                        -
+                                                                                                                    </button>
+                                                                                                                    <span className="w-4 text-center text-[10px] font-bold text-indigo-600">{multiplier}</span>
+                                                                                                                    <button
+                                                                                                                        type="button"
+                                                                                                                        onClick={(e) => {
+                                                                                                                            e.stopPropagation()
+                                                                                                                            setMultipliers(prev => ({ ...prev, [key]: (prev[key] || 1) + 1 }))
+                                                                                                                        }}
+                                                                                                                        className="w-5 h-5 flex items-center justify-center text-indigo-600 hover:bg-indigo-50 rounded-full text-xs font-bold"
+                                                                                                                    >
+                                                                                                                        +
+                                                                                                                    </button>
+                                                                                                                </div>
+                                                                                                                <a
+                                                                                                                    href={getVenmoUrl()}
+                                                                                                                    target="_blank"
+                                                                                                                    rel="noopener noreferrer"
+                                                                                                                    onClick={(e) => e.stopPropagation()}
+                                                                                                                    className="flex-1 text-center inline-flex items-center justify-center gap-1 px-2 py-1 bg-[#3396cd] hover:bg-[#2b7fad] text-white rounded-lg text-[10px] font-bold transition-colors shadow-sm whitespace-nowrap"
+                                                                                                                >
+                                                                                                                    Pay ${((item.estimated_cost || 0) * multiplier).toFixed(2)}
+                                                                                                                </a>
+                                                                                                            </>
+                                                                                                        )
+                                                                                                    })()}
+                                                                                                </div>
+                                                                                            )}
+
+                                                                                            {/* Going, + Join, or RSVP to Join Button */}
+                                                                                            {userId && (
+                                                                                                !isParticipating && !isUserGoing ? (
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={(e) => {
+                                                                                                            e.stopPropagation()
+                                                                                                            promptRsvp()
+                                                                                                        }}
+                                                                                                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold transition-all shadow-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-95 whitespace-nowrap"
+                                                                                                    >
+                                                                                                        <Lock className="w-3.5 h-3.5" />
+                                                                                                        RSVP to Join
+                                                                                                    </button>
+                                                                                                ) : (
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={async (e) => {
+                                                                                                            e.stopPropagation()
+                                                                                                            void triggerHaptic('light')
+
+                                                                                                            // Optimistic update
+                                                                                                            let newParticipants = [...currentParticipants]
+                                                                                                            if (isParticipating) {
+                                                                                                                newParticipants = newParticipants.filter(id => id !== userId)
+                                                                                                            } else {
+                                                                                                                newParticipants.push(userId)
+                                                                                                            }
+
+                                                                                                            setOptimisticParticipants(prev => ({
+                                                                                                                ...prev,
+                                                                                                                [optimisticKey]: newParticipants
+                                                                                                            }))
+
+                                                                                                            if (loadingActivity) return
+                                                                                                            setLoadingActivity({ dayIdx: dIdx, actIdx: iIdx })
+
+                                                                                                            try {
+                                                                                                                const res = await toggleActivityParticipation(tripId, legIndex, day.date, iIdx)
+                                                                                                                if (res && !res.success) {
+                                                                                                                    toast.error(res.message || 'Failed to update participation')
+                                                                                                                    setOptimisticParticipants(prev => {
+                                                                                                                        const copy = { ...prev }
+                                                                                                                        delete copy[optimisticKey]
+                                                                                                                        return copy
+                                                                                                                    })
+                                                                                                                } else {
+                                                                                                                    void triggerHaptic('success')
+                                                                                                                    router.refresh()
+                                                                                                                }
+                                                                                                            } catch (error) {
+                                                                                                                console.error('Failed to toggle participation', error)
+                                                                                                                toast.error('Failed to update participation')
+                                                                                                                setOptimisticParticipants(prev => {
+                                                                                                                    const copy = { ...prev }
+                                                                                                                    delete copy[optimisticKey]
+                                                                                                                    return copy
+                                                                                                                })
+                                                                                                            } finally {
+                                                                                                                setLoadingActivity(null)
+                                                                                                            }
+                                                                                                        }}
+                                                                                                        disabled={!!loadingActivity}
+                                                                                                        className={`
+                                                                                                            w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold transition-all shadow-sm whitespace-nowrap
+                                                                                                            ${isParticipating
+                                                                                                                ? 'bg-green-100 text-green-700 border border-green-200 hover:bg-red-50 hover:text-red-600 hover:border-red-100'
+                                                                                                                : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                                                                                                            }
+                                                                                                            ${loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? 'cursor-wait' : ''}
+                                                                                                        `}
+                                                                                                    >
+                                                                                                        {loadingActivity?.dayIdx === dIdx && loadingActivity?.actIdx === iIdx ? (
+                                                                                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                                                        ) : isParticipating ? (
+                                                                                                            <>
+                                                                                                                <Check className="w-3.5 h-3.5" />
+                                                                                                                Going
+                                                                                                            </>
+                                                                                                        ) : (
+                                                                                                            <>
+                                                                                                                <Plus className="w-3.5 h-3.5" />
+                                                                                                                Join Activity
+                                                                                                            </>
+                                                                                                        )}
+                                                                                                    </button>
+                                                                                                )
+                                                                                            )}
+                                                                                        </div>
+                                                                                    </div>
+
+                                                                                    {/* Floating Right-Edge Action Buttons */}
+                                                                                    {(isAdminOrOwner || item.creator_id === userId) && (
+                                                                                        <div className="flex flex-col items-center justify-start gap-1 pl-1.5 border-l border-gray-200/70 shrink-0">
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={(e) => {
+                                                                                                    e.stopPropagation()
+                                                                                                    toast.info('Text invite feature coming soon!')
+                                                                                                }}
+                                                                                                className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-full transition-colors"
+                                                                                                title="Send text invite"
+                                                                                                aria-label="Send text invite"
+                                                                                            >
+                                                                                                <MessageSquare className="w-3.5 h-3.5" />
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={(e) => {
+                                                                                                    e.stopPropagation()
+                                                                                                    handleEditActivity(day.date, iIdx, item)
+                                                                                                }}
+                                                                                                className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
+                                                                                                title="Edit activity"
+                                                                                                aria-label="Edit activity"
+                                                                                            >
+                                                                                                <Pencil className="w-3.5 h-3.5" />
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={(e) => {
+                                                                                                    e.stopPropagation()
+                                                                                                    handleDuplicateActivity(day.date, item)
+                                                                                                }}
+                                                                                                className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
+                                                                                                title="Duplicate activity"
+                                                                                                aria-label="Duplicate activity"
+                                                                                            >
+                                                                                                <Copy className="w-3.5 h-3.5" />
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={(e) => {
+                                                                                                    e.stopPropagation()
+                                                                                                    handleDeleteActivity(day.date, iIdx, item.description)
+                                                                                                }}
+                                                                                                className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors"
+                                                                                                title="Remove activity"
+                                                                                                aria-label="Remove activity"
+                                                                                            >
+                                                                                                <X className="w-3.5 h-3.5" />
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    )}
+                                                                                </div>
                                                                             </div>
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            )
-                                                        })}
-                                                        {(isAdminOrOwner || isUserGoing) && (
-                                                            <div className="flex justify-center pt-2">
-                                                                <button
-                                                                    onClick={() => handleOpenAddActivity(day.date)}
-                                                                    className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 bg-indigo-50 px-4 py-2 rounded-full transition-colors border border-indigo-100 shadow-sm"
-                                                                >
-                                                                    <Plus className="w-3.5 h-3.5" />
-                                                                    Add Activity
-                                                                </button>
+                                                                        )
+                                                                    })}
                                                             </div>
-                                                        )}
-                                                    </div>
-                                                )}
+                                                            {(isAdminOrOwner || isUserGoing) && (
+                                                                <div className="flex justify-center pt-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleOpenAddActivity(day.date)}
+                                                                        className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 bg-indigo-50 px-4 py-2 rounded-full transition-colors border border-indigo-100 shadow-sm"
+                                                                    >
+                                                                        <Plus className="w-3.5 h-3.5" />
+                                                                        Add Activity
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                            )
+                                        }
                                             </div>
-                                        )
-                                    })
-                                ) : (
-                                    <div className="flex flex-col items-center justify-center py-12 text-center text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-200">
-                                        <List className="h-8 w-8 text-gray-300 mb-2" />
-                                        <p className="text-sm font-medium">Your itinerary is empty.</p>
-                                        <p className="text-xs text-gray-400 mt-1">
-                                            Check &quot;Find Activities&quot; to add some fun!
-                                        </p>
-                                        {(isAdminOrOwner || isUserGoing) && (
-                                            <button
-                                                onClick={() => handleOpenAddActivity(leg.start_date)}
-                                                className="mt-3 inline-flex items-center gap-1 text-[11px] sm:text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
-                                            >
-                                                <Plus className="w-4 h-4" />
-                                                Add an activity now
-                                            </button>
-                                        )}
-                                    </div>
-                                )
+                        )
+                        })
+                        ) : (
+                        <div className="flex flex-col items-center justify-center py-12 text-center text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+                            <List className="h-8 w-8 text-gray-300 mb-2" />
+                            <p className="text-sm font-medium">Your itinerary is empty.</p>
+                            <p className="text-xs text-gray-400 mt-1">
+                                Check &quot;Find Activities&quot; to add some fun!
+                            </p>
+                            {(isAdminOrOwner || isUserGoing) && (
+                                <button
+                                    onClick={() => handleOpenAddActivity(leg.start_date)}
+                                    className="mt-3 inline-flex items-center gap-1 text-[11px] sm:text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+                                >
+                                    <Plus className="w-4 h-4" />
+                                    Add an activity now
+                                </button>
                             )}
-                            </div>
+                        </div>
+                        )
+                            )}
+                    </div>
                         )}
 
-                        {activitySearchOpen && (
-                            <AddActivityModal
-                                isOpen={activitySearchOpen}
-                                onClose={() => {
-                                    setActivitySearchOpen(false)
-                                    setEditingActivity(null)
-                                }}
+                    {activitySearchOpen && (
+                        <AddActivityModal
+                            isOpen={activitySearchOpen}
+                            onClose={() => {
+                                setActivitySearchOpen(false)
+                                setEditingActivity(null)
+                            }}
+                            tripId={tripId}
+                            legIndex={legIndex}
+                            startDate={leg.start_date}
+                            endDate={leg.end_date}
+                            locationName={leg.name}
+                            availableActivities={availableActivitiesList}
+                            initialDate={modalInitialDate || leg.start_date}
+                            initialActivityData={initialActivityData}
+                        />
+                    )}
+
+                    {!!activityToDelete && (
+                        <ConfirmationModal
+                            isOpen={!!activityToDelete}
+                            onClose={() => setActivityToDelete(null)}
+                            onConfirm={handleConfirmDeleteActivity}
+                            title="Remove Activity"
+                            message={`Are you sure you want to remove "${activityToDelete?.description}" from the schedule?`}
+                            confirmLabel="Remove"
+                            isDestructive={true}
+                            isLoading={isDeletingActivity}
+                        />
+                    )}
+
+                    {viewingActivity && (() => {
+                        const day = fullSchedule.find(d => d.date.split('T')[0] === viewingActivity.dayDate.split('T')[0])
+                        const liveActivity = day?.activities[viewingActivity.index]
+                        if (!liveActivity) return null
+
+                        return (
+                            <ActivityDetailsModal
+                                isOpen={!!viewingActivity}
+                                onClose={() => setViewingActivity(null)}
                                 tripId={tripId}
                                 legIndex={legIndex}
-                                startDate={leg.start_date}
-                                endDate={leg.end_date}
-                                locationName={leg.name}
-                                availableActivities={availableActivitiesList}
-                                initialDate={modalInitialDate || leg.start_date}
-                                initialActivityData={initialActivityData}
+                                date={viewingActivity.dayDate}
+                                activityIndex={viewingActivity.index}
+                                activity={liveActivity}
+                                participants={participants || []}
+                                userId={userId}
+                                isUserGoing={isUserGoing}
+                                isAdminOrOwner={isAdminOrOwner}
+                                onEdit={() => {
+                                    setViewingActivity(null)
+                                    handleEditActivity(viewingActivity.dayDate, viewingActivity.index, liveActivity)
+                                }}
                             />
-                        )}
-
-                        {!!activityToDelete && (
-                            <ConfirmationModal
-                                isOpen={!!activityToDelete}
-                                onClose={() => setActivityToDelete(null)}
-                                onConfirm={handleConfirmDeleteActivity}
-                                title="Remove Activity"
-                                message={`Are you sure you want to remove "${activityToDelete?.description}" from the schedule?`}
-                                confirmLabel="Remove"
-                                isDestructive={true}
-                                isLoading={isDeletingActivity}
-                            />
-                        )}
-
-                        {viewingActivity && (() => {
-                            const day = fullSchedule.find(d => d.date.split('T')[0] === viewingActivity.dayDate.split('T')[0])
-                            const liveActivity = day?.activities[viewingActivity.index]
-                            if (!liveActivity) return null
-
-                            return (
-                                <ActivityDetailsModal
-                                    isOpen={!!viewingActivity}
-                                    onClose={() => setViewingActivity(null)}
-                                    tripId={tripId}
-                                    legIndex={legIndex}
-                                    date={viewingActivity.dayDate}
-                                    activityIndex={viewingActivity.index}
-                                    activity={liveActivity}
-                                    participants={participants || []}
-                                    userId={userId}
-                                    isUserGoing={isUserGoing}
-                                    isAdminOrOwner={isAdminOrOwner}
-                                    onEdit={() => {
-                                        setViewingActivity(null)
-                                        handleEditActivity(viewingActivity.dayDate, viewingActivity.index, liveActivity)
+                        )
+                    })()}
+                    {activeTab === 'lodging' && (
+                        <div className="space-y-6 animate-in fade-in duration-300 slide-in-from-bottom-2">
+                            <div className="flex items-center justify-between">
+                                <h4 className="text-sm font-medium text-gray-900">Where are you staying?</h4>
+                                <button
+                                    onClick={() => {
+                                        if (!isUserGoing && !isAdminOrOwner) {
+                                            promptRsvp('RSVP to this trip first to add your lodging.')
+                                            return
+                                        }
+                                        setSearchModalOpen(true)
                                     }}
-                                />
-                            )
-                        })()}
-                        {activeTab === 'lodging' && (
-                            <div className="space-y-6 animate-in fade-in duration-300 slide-in-from-bottom-2">
-                                <div className="flex items-center justify-between">
-                                    <h4 className="text-sm font-medium text-gray-900">Where are you staying?</h4>
+                                    className={`text-xs font-medium flex items-center gap-1 px-3 py-1.5 rounded transition-colors ${!isUserGoing && !isAdminOrOwner
+                                        ? 'text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100'
+                                        : 'text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50'
+                                        }`}
+                                >
+                                    {!isUserGoing && !isAdminOrOwner ? (
+                                        <>
+                                            <Lock className="w-3.5 h-3.5" />
+                                            RSVP to Add Lodging
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Plus className="w-3.5 h-3.5" />
+                                            Add My Lodging
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+
+                            {leg.lodging && leg.lodging.length > 0 ? (
+                                <div className="space-y-6">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {leg.lodging.map((l) => (
+                                            <LodgingCard
+                                                key={l.id}
+                                                lodging={l}
+                                                tripId={tripId}
+                                                legIndex={legIndex}
+                                                isEditable={isEditable}
+                                                canManageBooking={canManageBooking}
+                                                currentUserId={userId}
+                                                participants={participants}
+                                                onUpdate={() => router.refresh()}
+                                            />
+                                        ))}
+                                    </div>
+
+                                    <LodgingMap
+                                        lodging={leg.lodging}
+                                        locationName={leg.name}
+                                        apiKey={googleMapsApiKey}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="bg-gray-50 rounded-lg p-8 text-center border border-dashed border-gray-200">
+                                    <BedDouble className="h-8 w-8 text-gray-300 mx-auto mb-3" />
+                                    <p className="text-sm text-gray-500 font-medium">No one has shared their lodging yet.</p>
                                     <button
                                         onClick={() => {
                                             if (!isUserGoing && !isAdminOrOwner) {
@@ -923,95 +972,40 @@ export default function TripLegItem({
                                             }
                                             setSearchModalOpen(true)
                                         }}
-                                        className={`text-xs font-medium flex items-center gap-1 px-3 py-1.5 rounded transition-colors ${
-                                            !isUserGoing && !isAdminOrOwner
-                                                ? 'text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100' 
-                                                : 'text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50'
-                                        }`}
+                                        className="mt-3 text-[11px] sm:text-sm text-indigo-600 font-medium hover:underline"
                                     >
-                                        {!isUserGoing && !isAdminOrOwner ? (
-                                            <>
-                                                <Lock className="w-3.5 h-3.5" />
-                                                RSVP to Add Lodging
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Plus className="w-3.5 h-3.5" />
-                                                Add My Lodging
-                                            </>
-                                        )}
+                                        {!isUserGoing && !isAdminOrOwner
+                                            ? 'RSVP to share where you\'re staying'
+                                            : 'Let the squad know where you\'re staying'}
                                     </button>
                                 </div>
+                            )}
 
-                                {leg.lodging && leg.lodging.length > 0 ? (
-                                    <div className="space-y-6">
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                            {leg.lodging.map((l) => (
-                                                <LodgingCard
-                                                    key={l.id}
-                                                    lodging={l}
-                                                    tripId={tripId}
-                                                    legIndex={legIndex}
-                                                    isEditable={isEditable}
-                                                    canManageBooking={canManageBooking}
-                                                    currentUserId={userId}
-                                                    participants={participants}
-                                                    onUpdate={() => router.refresh()}
-                                                />
-                                            ))}
-                                        </div>
+                            {searchModalOpen && (
+                                <LodgingSearchModal
+                                    isOpen={searchModalOpen}
+                                    onClose={() => setSearchModalOpen(false)}
+                                    locationName={leg.name}
+                                    tripId={tripId}
+                                    legIndex={legIndex}
+                                    initialStartDate={leg.start_date}
+                                    initialEndDate={leg.end_date}
+                                    onAdd={() => router.refresh()}
+                                />
+                            )}
+                        </div>
+                    )}
 
-                                        <LodgingMap
-                                            lodging={leg.lodging}
-                                            locationName={leg.name}
-                                            apiKey={googleMapsApiKey}
-                                        />
-                                    </div>
-                                ) : (
-                                    <div className="bg-gray-50 rounded-lg p-8 text-center border border-dashed border-gray-200">
-                                        <BedDouble className="h-8 w-8 text-gray-300 mx-auto mb-3" />
-                                        <p className="text-sm text-gray-500 font-medium">No one has shared their lodging yet.</p>
-                                        <button
-                                            onClick={() => {
-                                                if (!isUserGoing && !isAdminOrOwner) {
-                                                    promptRsvp('RSVP to this trip first to add your lodging.')
-                                                    return
-                                                }
-                                                setSearchModalOpen(true)
-                                            }}
-                                            className="mt-3 text-[11px] sm:text-sm text-indigo-600 font-medium hover:underline"
-                                        >
-                                            {!isUserGoing && !isAdminOrOwner
-                                                ? 'RSVP to share where you\'re staying'
-                                                : 'Let the squad know where you\'re staying'}
-                                        </button>
-                                    </div>
-                                )}
+                    {activeTab === 'weather' && (
+                        <div className="animate-in fade-in duration-300 slide-in-from-bottom-2">
+                            <TripWeatherSection tripId={tripId} legIndex={legIndex} />
+                        </div>
+                    )}
 
-                                {searchModalOpen && (
-                                    <LodgingSearchModal
-                                        isOpen={searchModalOpen}
-                                        onClose={() => setSearchModalOpen(false)}
-                                        locationName={leg.name}
-                                        tripId={tripId}
-                                        legIndex={legIndex}
-                                        initialStartDate={leg.start_date}
-                                        initialEndDate={leg.end_date}
-                                        onAdd={() => router.refresh()}
-                                    />
-                                )}
-                            </div>
-                        )}
-
-                        {activeTab === 'weather' && (
-                            <div className="animate-in fade-in duration-300 slide-in-from-bottom-2">
-                                <TripWeatherSection tripId={tripId} legIndex={legIndex} />
-                            </div>
-                        )}
-
-                    </div>
                 </div>
-            )}
-        </div>
+                </div>
+    )
+}
+        </div >
     )
 }
