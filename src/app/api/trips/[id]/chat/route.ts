@@ -220,6 +220,24 @@ export async function GET(_request: Request, context: RouteContext) {
         const isAdminOrOwner = profile?.role === 'admin' || trip.owner_id === user.id
         const canPost = isAdminOrOwner || participation?.status === 'going'
 
+        // Mark this trip's chat & trip_chat notifications as read for this user (best-effort)
+        const nowIso = new Date().toISOString()
+        void Promise.all([
+            supabase
+                .from('trip_chat_reads')
+                .upsert(
+                    { trip_id: tripId, user_id: user.id, last_read_at: nowIso },
+                    { onConflict: 'trip_id,user_id' }
+                ),
+            supabase
+                .from('notifications')
+                .update({ read_at: nowIso })
+                .eq('user_id', user.id)
+                .eq('trip_id', tripId)
+                .eq('type', 'trip_chat')
+                .is('read_at', null),
+        ])
+
         return NextResponse.json({
             messages,
             blockedUsers,
@@ -293,6 +311,14 @@ export async function POST(request: Request, context: RouteContext) {
             console.error('[POST /api/trips/[id]/chat] Insert error:', insertError)
             return NextResponse.json({ error: insertError?.message || 'Failed to send message' }, { status: 500 })
         }
+
+        // Update sender's own read watermark so their new message is already marked read
+        void supabase
+            .from('trip_chat_reads')
+            .upsert(
+                { trip_id: tripId, user_id: user.id, last_read_at: inserted.created_at || new Date().toISOString() },
+                { onConflict: 'trip_id,user_id' }
+            )
 
         const senderName =
             profile?.full_name || profile?.first_name || profile?.username || user.email?.split('@')[0] || 'Someone'

@@ -87,7 +87,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
         { data: trip, error: tripError },
         { data: participantsData, error: participantsError },
         { data: activitiesData },
-        chatCountResult
+        chatReadResult
     ] = await Promise.all([
         supabase
             .from('trips')
@@ -113,13 +113,32 @@ export default async function TripDetailsPage({ params }: PageProps) {
             )
         `).eq('trip_id', id),
         supabase.from('activities').select('name, requires_gps').order('name', { ascending: true }),
-        supabase
+        user
+            ? supabase
+                .from('trip_chat_reads')
+                .select('last_read_at')
+                .eq('trip_id', id)
+                .eq('user_id', user.id)
+                .maybeSingle()
+            : Promise.resolve({ data: null, error: null })
+    ])
+
+    let unreadChatCount = 0
+    if (user && !chatReadResult.error) {
+        const lastReadAt = chatReadResult.data?.last_read_at as string | undefined
+        let unreadQuery = supabase
             .from('trip_messages')
             .select('id', { count: 'exact', head: true })
             .eq('trip_id', id)
-    ])
-
-    const chatMessageCount = chatCountResult.error ? 0 : (chatCountResult.count || 0)
+            .neq('user_id', user.id)
+        if (lastReadAt) {
+            unreadQuery = unreadQuery.gt('created_at', lastReadAt)
+        }
+        const { count, error: unreadErr } = await unreadQuery
+        if (!unreadErr && typeof count === 'number') {
+            unreadChatCount = count
+        }
+    }
 
     if (tripError || !trip) {
         console.error('Trip fetch error details:', {
@@ -335,7 +354,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                                 currentUserId={user.id}
                                 canPost={Boolean(isUserGoing || isOwner || isAdmin)}
                                 isAdminOrOwner={Boolean(isOwner || isAdmin)}
-                                initialMessageCount={chatMessageCount}
+                                initialUnreadCount={unreadChatCount}
                             />
                         )}
                     </div>

@@ -60,7 +60,7 @@ interface TripChatModalProps {
     currentUserId?: string
     initialCanPost: boolean
     initialIsAdminOrOwner: boolean
-    onCountChange?: (count: number) => void
+    onMessagesRead?: () => void
 }
 
 function formatDayHeading(iso: string): string {
@@ -82,7 +82,7 @@ export default function TripChatModal({
     currentUserId,
     initialCanPost,
     initialIsAdminOrOwner,
-    onCountChange,
+    onMessagesRead,
 }: TripChatModalProps) {
     const [messages, setMessages] = useState<ChatMessage[]>([])
     const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([])
@@ -119,7 +119,7 @@ export default function TripChatModal({
                 setCanPost(Boolean(data.canPost))
                 setIsAdminOrOwner(Boolean(data.isAdminOrOwner))
                 setError(null)
-                onCountChange?.(nextMessages.length)
+                onMessagesRead?.()
             } catch (err: unknown) {
                 const message = err instanceof Error ? err.message : 'Unable to load chat right now'
                 if (!opts?.silent) setError(message)
@@ -127,7 +127,7 @@ export default function TripChatModal({
                 if (!opts?.silent) setLoading(false)
             }
         },
-        [tripId, onCountChange]
+        [tripId, onMessagesRead]
     )
 
     // Load messages + subscribe to live Supabase Realtime updates + fallback poll
@@ -276,9 +276,7 @@ export default function TripChatModal({
             if (data.message) {
                 setMessages((prev) => {
                     if (prev.some((m) => m.id === data.message.id)) return prev
-                    const next = [...prev, data.message as ChatMessage]
-                    onCountChange?.(next.length)
-                    return next
+                    return [...prev, data.message as ChatMessage]
                 })
             }
             void triggerHaptic('success')
@@ -301,11 +299,7 @@ export default function TripChatModal({
                 const data = await res.json().catch(() => ({}))
                 throw new Error(data.error || 'Could not delete message')
             }
-            setMessages((prev) => {
-                const next = prev.filter((m) => m.id !== messageId)
-                onCountChange?.(next.length)
-                return next
-            })
+            setMessages((prev) => prev.filter((m) => m.id !== messageId))
             toast.success('Message deleted')
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : 'Could not delete message')
@@ -351,11 +345,7 @@ export default function TripChatModal({
                 const data = await res.json().catch(() => ({}))
                 throw new Error(data.error || 'Failed to block user')
             }
-            setMessages((prev) => {
-                const next = prev.filter((m) => m.user_id !== msg.user_id)
-                onCountChange?.(next.length)
-                return next
-            })
+            setMessages((prev) => prev.filter((m) => m.user_id !== msg.user_id))
             setBlockedUsers((prev) =>
                 prev.some((b) => b.id === msg.user_id)
                     ? prev
