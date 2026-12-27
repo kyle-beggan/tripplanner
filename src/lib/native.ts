@@ -78,8 +78,17 @@ export async function syncNativeStatusBar(): Promise<void> {
     }
 }
 
-export async function triggerHaptic(type: 'light' | 'medium' | 'heavy' | 'success' = 'light'): Promise<void> {
+let lastImpactHapticAt = 0
+const IMPACT_DEDUPE_MS = 80
+
+export async function triggerHaptic(type: 'light' | 'medium' | 'heavy' | 'success' = 'medium'): Promise<void> {
     if (typeof window === 'undefined') return
+
+    if (type !== 'success') {
+        const now = Date.now()
+        if (now - lastImpactHapticAt < IMPACT_DEDUPE_MS) return
+        lastImpactHapticAt = now
+    }
 
     if (isNativeApp()) {
         try {

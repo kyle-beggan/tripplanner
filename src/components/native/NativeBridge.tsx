@@ -11,10 +11,13 @@ import {
     registerNativePush,
     syncAppBadge,
     syncNativeStatusBar,
+    triggerHaptic,
     UNREAD_CHANGED_EVENT,
 } from '@/lib/native'
 
 const RESUME_REFRESH_THRESHOLD_MS = 15_000
+const INTERACTIVE_HAPTIC_SELECTOR =
+    'button, a[href], [role="button"], [role="tab"], input[type="button"], input[type="submit"], input[type="reset"], summary'
 
 export default function NativeBridge({ userId }: { userId?: string | null }) {
     const router = useRouter()
@@ -25,6 +28,38 @@ export default function NativeBridge({ userId }: { userId?: string | null }) {
         if (!isNativeApp()) return
         void hideNativeSplashScreen()
         void syncNativeStatusBar()
+    }, [])
+
+    // Provide consistent medium haptic feedback on all interactive buttons/links app-wide
+    useEffect(() => {
+        if (typeof document === 'undefined') return
+
+        const handleGlobalClick = (event: MouseEvent) => {
+            const target = event.target as Element | null
+            if (!target || typeof target.closest !== 'function') return
+
+            let interactive = target.closest(INTERACTIVE_HAPTIC_SELECTOR)
+            if (!interactive) {
+                const label = target.closest('label')
+                if (label?.querySelector('input[type="radio"], input[type="checkbox"]')) {
+                    interactive = label
+                }
+            }
+
+            if (!interactive) return
+            if (
+                interactive.hasAttribute('disabled') ||
+                interactive.getAttribute('aria-disabled') === 'true' ||
+                interactive.closest('[data-no-haptic]')
+            ) {
+                return
+            }
+
+            void triggerHaptic('medium')
+        }
+
+        document.addEventListener('click', handleGlobalClick, true)
+        return () => document.removeEventListener('click', handleGlobalClick, true)
     }, [])
 
     const refreshBadge = useCallback(async () => {
