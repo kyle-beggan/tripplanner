@@ -110,7 +110,7 @@ export default function TripCard({ trip, currentUserId, isAdmin }: TripCardProps
                 {/* Tappable Main Card Area */}
                 <Link
                     href={`/trips/${trip.id}`}
-                    onClick={() => void triggerHaptic('light')}
+                    onClick={() => void triggerHaptic('medium')}
                     className="flex flex-1 flex-col p-4 sm:p-5 active:bg-gray-50/80 transition-colors"
                 >
                     <div className="flex items-start justify-between gap-2">
@@ -173,7 +173,7 @@ export default function TripCard({ trip, currentUserId, isAdmin }: TripCardProps
                 <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2.5 flex items-center justify-between gap-2">
                     <Link
                         href={`/trips/${trip.id}`}
-                        onClick={() => void triggerHaptic('light')}
+                        onClick={() => void triggerHaptic('medium')}
                         className="inline-flex items-center justify-center rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 shadow-xs ring-1 ring-inset ring-indigo-200/80 hover:bg-indigo-50 active:scale-95 transition-all"
                     >
                         Open Trip

@@ -1,6 +1,7 @@
 'use client'
 
 import { Capacitor } from '@capacitor/core'
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 
 const PUSH_TOKEN_STORAGE_KEY = 'lfg_native_push_token'
 export const UNREAD_CHANGED_EVENT = 'lfg:unread-changed'
@@ -77,16 +78,37 @@ export async function syncNativeStatusBar(): Promise<void> {
     }
 }
 
-export async function triggerHaptic(type: 'light' | 'medium' | 'success' = 'light'): Promise<void> {
-    if (!isNativeApp()) return
+export async function triggerHaptic(type: 'light' | 'medium' | 'heavy' | 'success' = 'light'): Promise<void> {
+    if (typeof window === 'undefined') return
+
+    if (isNativeApp()) {
+        try {
+            if (type === 'success') {
+                await Haptics.notification({ type: NotificationType.Success })
+            } else {
+                const style =
+                    type === 'heavy'
+                        ? ImpactStyle.Heavy
+                        : type === 'medium'
+                            ? ImpactStyle.Medium
+                            : ImpactStyle.Light
+                await Haptics.impact({ style })
+            }
+        } catch {
+            // Fallback to native vibrate if impact fails
+            try {
+                await Haptics.vibrate({ duration: type === 'heavy' ? 40 : type === 'medium' ? 25 : 15 })
+            } catch {
+                // Ignore
+            }
+        }
+        return
+    }
+
+    // Best-effort web fallback (supported on Android mobile browsers)
     try {
-        const { Haptics, ImpactStyle, NotificationType } = await import('@capacitor/haptics')
-        if (type === 'success') {
-            await Haptics.notification({ type: NotificationType.Success })
-        } else {
-            await Haptics.impact({
-                style: type === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light,
-            })
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(type === 'heavy' ? 35 : type === 'medium' ? 20 : 10)
         }
     } catch {
         // Ignore
