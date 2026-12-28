@@ -46,9 +46,10 @@ export default function BottomTabBar({ isAdmin }: BottomTabBarProps) {
     return (
         <nav
             aria-label="Primary mobile navigation"
-            className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-t border-gray-200/80 pt-[5px] pb-[calc(5px+env(safe-area-inset-bottom)*0.35)] shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
+            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-t border-gray-200/80 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         >
-            <div className="flex items-center justify-around px-2">
+            <div className="flex items-center justify-around px-2 py-[5px]">
                 {tabs.map((tab) => {
                     const Icon = tab.icon
                     return (
