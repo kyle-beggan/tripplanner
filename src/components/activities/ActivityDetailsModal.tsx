@@ -348,23 +348,29 @@ export default function ActivityDetailsModal({
             aria-modal="true"
             aria-label={activity.description}
             style={
-                viewport.height
+                viewport.isKeyboardOpen && viewport.height
                     ? { top: `${viewport.top}px`, height: `${viewport.height}px`, bottom: 'auto' }
                     : undefined
             }
-            className="fixed inset-x-0 top-0 bottom-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-6"
+            className="fixed inset-0 z-[120] flex flex-col justify-end sm:flex-row sm:items-center sm:justify-center p-0 sm:p-6"
         >
-            {/* Backdrop */}
+            {/* Mobile Top-Only Scrim (never sits behind the bottom sheet or composer, avoiding iOS WebKit backdrop-filter bleed) */}
             <div
-                className="absolute inset-0 z-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
+                className="sm:hidden flex-1 w-full bg-gray-900/60 pb-6 -mb-6"
+                onClick={onClose}
+            />
+
+            {/* Desktop Full Backdrop */}
+            <div
+                className="hidden sm:block absolute inset-0 z-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
                 onClick={onClose}
             />
 
             {/* Modal / Mobile Bottom Sheet */}
             <div
                 className={`relative z-10 bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl ${
-                    viewport.isKeyboardOpen ? 'h-[96%] max-h-[96%]' : 'h-[88%] max-h-[92%]'
-                } sm:h-[640px] sm:max-h-[90vh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain`}
+                    viewport.isKeyboardOpen ? 'h-[94%] max-h-[94%]' : 'h-[88%] max-h-[92%]'
+                } sm:h-[640px] sm:max-h-[90vh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain shrink-0`}
             >
                 {/* Mobile Drag Handle */}
                 <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">

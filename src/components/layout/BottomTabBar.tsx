@@ -50,7 +50,7 @@ export default function BottomTabBar({ isAdmin }: BottomTabBarProps) {
             style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
             className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-t border-gray-200/80 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         >
-            <div className="flex items-center justify-around px-2 py-[5px]">
+            <div className="flex items-center justify-around px-2 py-[5px] gap-1">
                 {tabs.map((tab) => {
                     const Icon = tab.icon
                     return (
@@ -59,26 +59,26 @@ export default function BottomTabBar({ isAdmin }: BottomTabBarProps) {
                             href={tab.href}
                             aria-current={tab.isActive ? 'page' : undefined}
                             onClick={() => void triggerHaptic('medium')}
-                            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition-all active:scale-95 ${
+                            className={`relative flex flex-1 min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-1.5 transition-all active:scale-95 ${
                                 tab.isActive
                                     ? 'text-indigo-600'
-                                    : 'text-gray-500 hover:text-gray-800'
+                                    : 'text-gray-500 hover:text-gray-800 active:bg-gray-100/80'
                             }`}
                         >
                             <span
-                                className={`flex items-center justify-center rounded-full px-3 py-0.5 transition-colors ${
+                                className={`flex items-center justify-center rounded-full px-4 py-1 transition-colors ${
                                     tab.isActive ? 'bg-indigo-100/90' : 'bg-transparent'
                                 }`}
                             >
                                 <Icon
-                                    className="h-[18px] w-[18px]"
-                                    strokeWidth={tab.isActive ? 2.4 : 1.9}
+                                    className="h-[22px] w-[22px]"
+                                    strokeWidth={tab.isActive ? 2.4 : 2}
                                     aria-hidden="true"
                                 />
                             </span>
                             <span
-                                className={`text-[10px] leading-tight tracking-tight ${
-                                    tab.isActive ? 'font-bold text-indigo-700' : 'font-medium'
+                                className={`text-[11px] leading-tight tracking-tight ${
+                                    tab.isActive ? 'font-bold text-indigo-700' : 'font-semibold'
                                 }`}
                             >
                                 {tab.name}

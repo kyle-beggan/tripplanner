@@ -248,11 +248,12 @@ export default async function TripDetailsPage({ params }: PageProps) {
     let totalActivities = 0
     let joinedActivities = 0
     const allPhotos: { url: string; activityName: string }[] = []
-    let currentActivity: ScheduledActivity | null = null
-    let nextActivity: ScheduledActivity | null = null
+    let currentActivity: (ScheduledActivity & { legIndex?: number; dayDate?: string }) | null = null
+    let nextActivity: (ScheduledActivity & { legIndex?: number; dayDate?: string }) | null = null
     let foundLiveDay = false
 
-    for (const leg of legs) {
+    for (let legIdx = 0; legIdx < legs.length; legIdx++) {
+        const leg = legs[legIdx]
         const legLodging = leg.lodging || []
         const nights = leg.start_date && leg.end_date
             ? differenceInDays(new Date(leg.end_date), new Date(leg.start_date))
@@ -294,9 +295,9 @@ export default async function TripDetailsPage({ params }: PageProps) {
                 const sortedActs = [...day.activities].sort((a, b) => a.time.localeCompare(b.time))
                 for (const act of sortedActs) {
                     if (act.time <= nowTime) {
-                        currentActivity = act
+                        currentActivity = { ...act, legIndex: legIdx, dayDate: todayStr }
                     } else {
-                        nextActivity = act
+                        nextActivity = { ...act, legIndex: legIdx, dayDate: todayStr }
                         break
                     }
                 }

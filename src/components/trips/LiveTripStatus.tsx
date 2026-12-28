@@ -1,12 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { MapPin, Clock, ArrowRight, Camera, Navigation } from 'lucide-react'
+import { MapPin, Clock, ArrowRight, Camera, Navigation, ChevronRight } from 'lucide-react'
 
 interface Activity {
     time: string
     description: string
     location_name?: string
+    legIndex?: number
+    dayDate?: string
 }
 
 interface LiveTripStatusProps {
@@ -36,6 +38,7 @@ function getLocalTime12h(): string {
 export default function LiveTripStatus({
     currentActivity,
     nextActivity,
+    tripId,
 }: LiveTripStatusProps) {
     const [currentTimeLabel, setCurrentTimeLabel] = useState<string>('')
 
@@ -51,6 +54,21 @@ export default function LiveTripStatus({
     const handleNavigate = (location: string) => {
         const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
         window.open(url, '_blank')
+    }
+
+    const handleOpenActivityDetails = (activity: Activity) => {
+        window.dispatchEvent(
+            new CustomEvent('lfg:open-activity', {
+                detail: {
+                    tripId,
+                    leg: typeof activity.legIndex === 'number' ? String(activity.legIndex) : null,
+                    day: activity.dayDate || null,
+                    title: activity.description,
+                    time: activity.time,
+                    tab: 'details',
+                },
+            })
+        )
     }
 
     return (
@@ -76,17 +94,25 @@ export default function LiveTripStatus({
                     </div>
                     {currentActivity ? (
                         <div className="space-y-4">
-                            <div>
-                                <h3 className="text-2xl font-bold leading-tight">
-                                    {currentActivity.description}
-                                </h3>
-                                {currentActivity.location_name && (
-                                    <p className="flex items-center gap-1.5 text-indigo-100 mt-1 text-sm">
-                                        <MapPin className="w-3.5 h-3.5" />
-                                        {currentActivity.location_name}
-                                    </p>
-                                )}
-                            </div>
+                            <button
+                                type="button"
+                                onClick={() => handleOpenActivityDetails(currentActivity)}
+                                className="group w-full text-left rounded-xl -mx-2 px-2.5 py-2 hover:bg-white/10 active:bg-white/15 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                                aria-label={`View details for ${currentActivity.description}`}
+                            >
+                                <div className="min-w-0">
+                                    <h3 className="text-2xl font-bold leading-tight group-hover:underline decoration-white/60 underline-offset-4">
+                                        {currentActivity.description}
+                                    </h3>
+                                    {currentActivity.location_name && (
+                                        <p className="flex items-center gap-1.5 text-indigo-100 mt-1 text-sm">
+                                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="truncate">{currentActivity.location_name}</span>
+                                        </p>
+                                    )}
+                                </div>
+                                <ChevronRight className="w-5 h-5 shrink-0 text-white/70 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                            </button>
                             <div className="flex flex-wrap gap-2">
                                 {currentActivity.location_name && (
                                     <button
@@ -123,22 +149,30 @@ export default function LiveTripStatus({
                         UP NEXT
                     </div>
                     {nextActivity ? (
-                        <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold py-0.5 px-2 bg-white/20 rounded-md whitespace-nowrap tabular-nums">
-                                    {formatTime12h(nextActivity.time)}
-                                </span>
-                                <h4 className="text-lg font-bold">
-                                    {nextActivity.description}
-                                </h4>
+                        <button
+                            type="button"
+                            onClick={() => handleOpenActivityDetails(nextActivity)}
+                            className="group w-full text-left rounded-xl -mx-2 px-2.5 py-2 hover:bg-white/10 active:bg-white/15 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                            aria-label={`View details for ${nextActivity.description}`}
+                        >
+                            <div className="space-y-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-xs font-bold py-0.5 px-2 bg-white/20 rounded-md whitespace-nowrap tabular-nums">
+                                        {formatTime12h(nextActivity.time)}
+                                    </span>
+                                    <h4 className="text-lg font-bold group-hover:underline decoration-white/60 underline-offset-4">
+                                        {nextActivity.description}
+                                    </h4>
+                                </div>
+                                {nextActivity.location_name && (
+                                    <p className="text-sm text-indigo-100/80 flex items-center gap-1.5">
+                                        <MapPin className="w-3 h-3 shrink-0" />
+                                        <span className="truncate">{nextActivity.location_name}</span>
+                                    </p>
+                                )}
                             </div>
-                            {nextActivity.location_name && (
-                                <p className="text-sm text-indigo-100/80 flex items-center gap-1.5">
-                                    <MapPin className="w-3 h-3" />
-                                    {nextActivity.location_name}
-                                </p>
-                            )}
-                        </div>
+                            <ChevronRight className="w-5 h-5 shrink-0 text-white/70 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                        </button>
                     ) : (
                         <div className="text-indigo-100/60 italic text-sm">
                             Nothing else scheduled for today. Rest up!

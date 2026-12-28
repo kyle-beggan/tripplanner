@@ -1,6 +1,5 @@
 import { getUserProfile } from '@/utils/get-user-profile'
 import ProfileForm from '@/components/profile/ProfileForm'
-import PushNotificationSettings from '@/components/profile/PushNotificationSettings'
 import { redirect } from 'next/navigation'
 
 export default async function ProfilePage() {
@@ -23,8 +22,6 @@ export default async function ProfilePage() {
                         </p>
                     </div>
                 </div>
-
-                <PushNotificationSettings />
 
                 <div className="bg-white shadow-sm ring-1 ring-gray-200/80 rounded-2xl p-5 sm:p-8">
                     <ProfileForm user={user} profile={profile} />
