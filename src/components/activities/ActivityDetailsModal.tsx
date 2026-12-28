@@ -40,6 +40,7 @@ import {
 import { triggerHaptic } from '@/lib/native'
 import { compressImageFile, getDirectionsUrl, shareContent } from '@/lib/mobile-utils'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
+import { useModalViewportLock } from '@/hooks/useModalViewportLock'
 
 interface Participant {
     user_id: string
@@ -135,22 +136,10 @@ export default function ActivityDetailsModal({
         }
     }, [isOpen, initialTab, date, activityIndex])
 
-    // Lock background page scroll & interaction while the modal is open
+    const viewport = useModalViewportLock(isOpen)
+
     useEffect(() => {
         if (!isOpen || typeof document === 'undefined') return
-
-        const main = document.querySelector('main') as (HTMLElement & { inert?: boolean }) | null
-        const prevBodyOverflow = document.body.style.overflow
-        const prevMainOverflow = main?.style.overflow ?? ''
-        const prevMainTouchAction = main?.style.touchAction ?? ''
-        const prevMainInert = main?.inert ?? false
-
-        document.body.style.overflow = 'hidden'
-        if (main) {
-            main.style.overflow = 'hidden'
-            main.style.touchAction = 'none'
-            main.inert = true
-        }
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && !isConfirmOpenRef.current) {
@@ -158,15 +147,8 @@ export default function ActivityDetailsModal({
             }
         }
         document.addEventListener('keydown', handleKeyDown)
-
         return () => {
             document.removeEventListener('keydown', handleKeyDown)
-            document.body.style.overflow = prevBodyOverflow
-            if (main) {
-                main.style.overflow = prevMainOverflow
-                main.style.touchAction = prevMainTouchAction
-                main.inert = prevMainInert
-            }
         }
     }, [isOpen, onClose])
 
@@ -365,16 +347,25 @@ export default function ActivityDetailsModal({
             role="dialog"
             aria-modal="true"
             aria-label={activity.description}
-            className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-6"
+            style={
+                viewport.height
+                    ? { top: `${viewport.top}px`, height: `${viewport.height}px`, bottom: 'auto' }
+                    : undefined
+            }
+            className="fixed inset-x-0 top-0 bottom-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-6"
         >
             {/* Backdrop */}
             <div
-                className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
+                className="absolute inset-0 z-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
                 onClick={onClose}
             />
 
             {/* Modal / Mobile Bottom Sheet */}
-            <div className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl h-[88dvh] sm:h-[640px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+            <div
+                className={`relative z-10 bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl ${
+                    viewport.isKeyboardOpen ? 'h-[96%] max-h-[96%]' : 'h-[88%] max-h-[92%]'
+                } sm:h-[640px] sm:max-h-[90vh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain`}
+            >
                 {/* Mobile Drag Handle */}
                 <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
                     <div className="h-1 w-10 rounded-full bg-gray-300" />
@@ -928,7 +919,14 @@ export default function ActivityDetailsModal({
 
                 {/* Footer / Chat Composer */}
                 {activeTab === 'chat' ? (
-                    <div className="px-4 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3.5 bg-gray-50/90 border-t border-gray-100 shrink-0">
+                    <div
+                        style={{
+                            paddingBottom: viewport.isKeyboardOpen
+                                ? '0.75rem'
+                                : 'max(1rem, calc(0.75rem + env(safe-area-inset-bottom)))',
+                        }}
+                        className="relative z-10 px-4 sm:px-6 pt-3 sm:pt-3.5 bg-gray-50/90 border-t border-gray-100 shrink-0"
+                    >
                         {canComment ? (
                             <form onSubmit={(e) => void handleSendComment(e)} className="space-y-1.5">
                                 <div className="flex items-end gap-2">
@@ -988,7 +986,12 @@ export default function ActivityDetailsModal({
                         )}
                     </div>
                 ) : (
-                    <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3 shrink-0">
+                    <div
+                        style={{
+                            paddingBottom: 'max(0.875rem, calc(0.875rem + env(safe-area-inset-bottom)))',
+                        }}
+                        className="relative z-10 px-4 sm:px-6 pt-3.5 sm:pt-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3 shrink-0"
+                    >
                         {canEdit ? (
                             <button
                                 type="button"

@@ -109,3 +109,8 @@
         font-size: 16px !important;
     }
 }
+
+/* Hide mobile bottom navigation bar while a full-screen bottom-sheet modal is open so it never overlaps inputs */
+body[data-modal-open='true'] [data-bottom-tab-bar] {
+    display: none !important;
+}
