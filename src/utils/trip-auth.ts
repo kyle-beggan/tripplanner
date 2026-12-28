@@ -18,7 +18,7 @@ export async function getTripActionContext(
     const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {
-        return { supabase, user: null, trip: null, isOwner: false, isAdmin: false, isGoing: false }
+        return { supabase, user: null, profile: null, trip: null, isOwner: false, isAdmin: false, isGoing: false }
     }
 
     const tripPromise = supabase
@@ -28,7 +28,7 @@ export async function getTripActionContext(
         .single()
 
     const profilePromise = includeProfile
-        ? supabase.from('profiles').select('role').eq('id', user.id).single()
+        ? supabase.from('profiles').select('role, full_name, first_name, username, avatar_url').eq('id', user.id).single()
         : Promise.resolve({ data: null })
 
     const participantPromise = includeParticipant
@@ -47,11 +47,18 @@ export async function getTripActionContext(
     ])
 
     const tripRow = trip as any
+    const profileRow = profile as {
+        role?: string | null
+        full_name?: string | null
+        first_name?: string | null
+        username?: string | null
+        avatar_url?: string | null
+    } | null
     const isOwner = tripRow?.owner_id === user.id
-    const isAdmin = (profile as any)?.role === 'admin'
+    const isAdmin = profileRow?.role === 'admin'
     const isGoing = (participant as any)?.status === 'going'
 
-    return { supabase, user, trip: tripRow, isOwner, isAdmin, isGoing }
+    return { supabase, user, profile: profileRow, trip: tripRow, isOwner, isAdmin, isGoing }
 }
 
 function parseTimeToSortableNumber(time: string | undefined): number {

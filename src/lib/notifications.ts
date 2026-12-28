@@ -244,6 +244,8 @@ export interface ActivityNotificationFanoutParams {
     estimatedCost?: number | null
     changeSummary?: string[]
     sendEmail?: boolean
+    legIndex?: number
+    activityIndex?: number
 }
 
 /**
@@ -272,7 +274,19 @@ export async function notifyUsersForActivity(
         'https://lfgplaces.com'
     ).replace(/\/+$/, '')
 
-    const relativeUrl = `/trips/${params.tripId}#itinerary`
+    const urlParams = new URLSearchParams()
+    if (typeof params.legIndex === 'number') urlParams.set('leg', String(params.legIndex))
+    if (params.date) urlParams.set('day', params.date.split('T')[0])
+    if (typeof params.activityIndex === 'number' && params.activityIndex >= 0) {
+        urlParams.set('activity', String(params.activityIndex))
+    }
+    if (params.activityTitle) urlParams.set('title', params.activityTitle)
+    if (params.time) urlParams.set('time', params.time)
+    const queryStr = urlParams.toString()
+
+    const relativeUrl = queryStr
+        ? `/trips/${params.tripId}?${queryStr}#itinerary`
+        : `/trips/${params.tripId}#itinerary`
     const absoluteUrl = `${baseUrl}${relativeUrl}`
     const dateLabel = formatActivityDateShort(params.date)
     const timeLabel = formatActivityTime12h(params.time)
@@ -431,6 +445,88 @@ export async function notifyUsersForTripChat(
         tripId: params.tripId,
     }).catch((err) => {
         console.error('[Notifications] Chat push error:', err)
+        return { sentCount: 0, failCount: 0 }
+    })
+
+    return {
+        inAppCount,
+        pushSent: pushResult.sentCount,
+    }
+}
+
+export interface ActivityCommentNotificationParams {
+    recipientUserIds: string[]
+    tripId: string
+    tripName: string
+    senderName: string
+    activityTitle: string
+    commentPreview: string
+    date: string
+    time: string
+    legIndex: number
+    activityIndex: number
+}
+
+/**
+ * Fans out an activity chat / Q&A notification to registered activity attendees
+ * via phone push + in-app notification inbox (no email).
+ */
+export async function notifyUsersForActivityComment(
+    params: ActivityCommentNotificationParams
+): Promise<{ inAppCount: number; pushSent: number }> {
+    const uniqueRecipients = Array.from(new Set(params.recipientUserIds.filter(Boolean)))
+    if (uniqueRecipients.length === 0) {
+        return { inAppCount: 0, pushSent: 0 }
+    }
+
+    const admin = getAdminSupabase()
+    if (!admin) {
+        console.warn('[Notifications] SUPABASE_SERVICE_ROLE_KEY not configured; skipping activity comment notification fan-out.')
+        return { inAppCount: 0, pushSent: 0 }
+    }
+
+    const urlParams = new URLSearchParams()
+    urlParams.set('leg', String(params.legIndex))
+    if (params.date) urlParams.set('day', params.date.split('T')[0])
+    if (params.activityIndex >= 0) urlParams.set('activity', String(params.activityIndex))
+    if (params.activityTitle) urlParams.set('title', params.activityTitle)
+    if (params.time) urlParams.set('time', params.time)
+    urlParams.set('tab', 'chat')
+
+    const relativeUrl = `/trips/${params.tripId}?${urlParams.toString()}#itinerary`
+    const trimmedPreview = params.commentPreview.trim()
+    const body = trimmedPreview.length > 140 ? `${trimmedPreview.slice(0, 137)}...` : trimmedPreview
+    const title = `${params.senderName} on "${params.activityTitle}"`
+
+    let inAppCount = 0
+    try {
+        const rows = uniqueRecipients.map((uid) => ({
+            user_id: uid,
+            trip_id: params.tripId,
+            type: 'trip_chat' as const,
+            title,
+            body,
+            url: relativeUrl,
+        }))
+        const { error: insertError } = await admin.from('notifications').insert(rows)
+        if (insertError) {
+            console.error('[Notifications] Failed to insert activity comment in-app notifications:', insertError)
+        } else {
+            inAppCount = rows.length
+        }
+    } catch (err) {
+        console.error('[Notifications] Activity comment in-app insert exception:', err)
+    }
+
+    const pushResult = await sendPushToUsers(uniqueRecipients, {
+        title: `${params.senderName} • ${params.activityTitle}`,
+        subtitle: params.tripName,
+        body,
+        url: relativeUrl,
+        type: 'trip_chat',
+        tripId: params.tripId,
+    }).catch((err) => {
+        console.error('[Notifications] Activity comment push error:', err)
         return { sentCount: 0, failCount: 0 }
     })
 

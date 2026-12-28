@@ -7,7 +7,17 @@ import {
     formatActivityTime12h,
     getAdminSupabase,
     notifyUsersForActivity,
+    notifyUsersForActivityComment,
 } from '@/lib/notifications'
+
+export interface ActivityComment {
+    id: string
+    user_id: string
+    author_name: string
+    author_avatar?: string | null
+    content: string
+    created_at: string
+}
 import { revalidatePath } from 'next/cache'
 import { differenceInDays } from 'date-fns'
 
@@ -300,7 +310,7 @@ function normalizeActivityUrl(raw?: string): string | undefined {
 }
 
 export async function addActivityToLegSchedule(tripId: string, legIndex: number, date: string, time: string, title: string, place?: any, cost?: number, locationName?: string, venmoLink?: string, url?: string) {
-    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+    const { supabase, user, profile, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
         tripSelect: 'owner_id, name, locations',
         includeProfile: true,
         includeParticipant: true
@@ -341,6 +351,12 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
     if (!daySchedule.activities) daySchedule.activities = []
 
     // Add activity
+    const addedByName =
+        profile?.full_name ||
+        profile?.first_name ||
+        profile?.username ||
+        user.email?.split('@')[0] ||
+        'Someone'
     const normalizedUrl = normalizeActivityUrl(url || place?.websiteUri)
     const newActivity = {
         time,
@@ -353,12 +369,14 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
         google_maps_uri: place?.googleMapsUri,
         participants: [],
         photos: [],
-        creator_id: user.id
+        creator_id: user.id,
+        creator_name: addedByName
     }
     daySchedule.activities.push(newActivity)
 
     // Sort activities by time
     sortActivitiesByTime(daySchedule.activities)
+    const sortedActivityIndex = daySchedule.activities.indexOf(newActivity)
 
     const { error, data } = await supabase
         .from('trips')
@@ -397,12 +415,14 @@ export async function addActivityToLegSchedule(tripId: string, legIndex: number,
                 type: 'activity_added',
                 title: 'New Activity Added',
                 subtitle: tripName,
-                body: `"${title}" on ${whenText}${locationName ? ` — ${locationName}` : ''}`,
+                body: `${addedByName} added "${title}" on ${whenText}${locationName ? ` — ${locationName}` : ''}`,
                 activityTitle: title,
                 date,
                 time,
                 locationName,
                 estimatedCost: cost,
+                legIndex,
+                activityIndex: sortedActivityIndex,
             })
         }
     } catch (notifyErr) {
@@ -1035,6 +1055,7 @@ export async function updateActivityInLegSchedule(
     activity.venmo_link = updatedData.venmoLink
     activity.url = normalizedUrl
 
+    let finalDaySchedule = daySchedule
     if (dateChanged) {
         // Move activity from original day to the new day
         daySchedule.activities.splice(activityIndex, 1)
@@ -1051,10 +1072,12 @@ export async function updateActivityInLegSchedule(
         if (!targetDaySchedule.activities) targetDaySchedule.activities = []
         targetDaySchedule.activities.push(activity)
         sortActivitiesByTime(targetDaySchedule.activities)
+        finalDaySchedule = targetDaySchedule
     } else if (timeChanged) {
         // Re-sort activities only if time changed
         sortActivitiesByTime(daySchedule.activities)
     }
+    const finalActivityIndex = finalDaySchedule.activities.indexOf(activity)
 
     const { error } = await supabase
         .from('trips')
@@ -1085,6 +1108,8 @@ export async function updateActivityInLegSchedule(
                 locationName: activity.location_name,
                 estimatedCost: activity.estimated_cost,
                 changeSummary,
+                legIndex,
+                activityIndex: finalActivityIndex,
             })
         }
     } catch (notifyErr) {
@@ -1195,6 +1220,165 @@ export async function removeActivityPhoto(
         .eq('id', tripId)
 
     if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true }
+}
+
+export async function addActivityComment(
+    tripId: string,
+    legIndex: number,
+    date: string,
+    activityIndex: number,
+    content: string
+): Promise<{ success: boolean; message?: string; comment?: ActivityComment }> {
+    const trimmed = content?.trim()
+    if (!trimmed) {
+        return { success: false, message: 'Please enter a question or comment.' }
+    }
+    if (trimmed.length > 2000) {
+        return { success: false, message: 'Comment must be 2,000 characters or fewer.' }
+    }
+
+    const { supabase, user, profile, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, name, locations',
+        includeProfile: true,
+        includeParticipant: true,
+    })
+
+    if (!user) return { success: false, message: 'You must be logged in to comment.' }
+    if (!trip) return { success: false, message: 'Trip not found.' }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const leg = locations[legIndex]
+    if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found.' }
+
+    const dateKey = date.split('T')[0]
+    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === dateKey)
+    if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found.' }
+
+    sortActivitiesByTime(daySchedule.activities)
+
+    const activity = daySchedule.activities[activityIndex]
+    if (!activity) return { success: false, message: 'Activity not found.' }
+
+    const isParticipating = Array.isArray(activity.participants) && activity.participants.includes(user.id)
+    if (!isOwner && !isAdmin && !isGoing && !isParticipating) {
+        return {
+            success: false,
+            message: 'You must RSVP "I\'m in" for this trip before asking questions about activities.',
+        }
+    }
+
+    const authorName =
+        profile?.full_name ||
+        profile?.first_name ||
+        profile?.username ||
+        user.email?.split('@')[0] ||
+        'Traveler'
+
+    const newComment: ActivityComment = {
+        id: crypto.randomUUID(),
+        user_id: user.id,
+        author_name: authorName,
+        author_avatar: profile?.avatar_url || null,
+        content: trimmed,
+        created_at: new Date().toISOString(),
+    }
+
+    if (!Array.isArray(activity.comments)) {
+        activity.comments = []
+    }
+    activity.comments.push(newComment)
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) {
+        return { success: false, message: error.message }
+    }
+
+    // Notify all users registered for this activity (excluding the commenter)
+    try {
+        const registeredIds = Array.isArray(activity.participants)
+            ? (activity.participants as string[]).filter((uid) => uid && uid !== user.id)
+            : []
+
+        if (registeredIds.length > 0) {
+            await notifyUsersForActivityComment({
+                recipientUserIds: registeredIds,
+                tripId,
+                tripName: trip.name || 'Your Trip',
+                senderName: authorName,
+                activityTitle: activity.description || 'Activity',
+                commentPreview: trimmed,
+                date: dateKey,
+                time: activity.time || '',
+                legIndex,
+                activityIndex,
+            })
+        }
+    } catch (notifyErr) {
+        console.error('[addActivityComment] Notification error:', notifyErr)
+    }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true, comment: newComment }
+}
+
+export async function deleteActivityComment(
+    tripId: string,
+    legIndex: number,
+    date: string,
+    activityIndex: number,
+    commentId: string
+): Promise<{ success: boolean; message?: string }> {
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found.' }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const leg = locations[legIndex]
+    if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found.' }
+
+    const dateKey = date.split('T')[0]
+    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === dateKey)
+    if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found.' }
+
+    sortActivitiesByTime(daySchedule.activities)
+
+    const activity = daySchedule.activities[activityIndex]
+    if (!activity || !Array.isArray(activity.comments)) {
+        return { success: false, message: 'Comment not found.' }
+    }
+
+    const targetComment = activity.comments.find((c: ActivityComment) => c.id === commentId)
+    if (!targetComment) {
+        return { success: false, message: 'Comment not found.' }
+    }
+
+    if (targetComment.user_id !== user.id && !isOwner && !isAdmin) {
+        return { success: false, message: 'You can only delete your own comments.' }
+    }
+
+    activity.comments = activity.comments.filter((c: ActivityComment) => c.id !== commentId)
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) {
+        return { success: false, message: error.message }
+    }
 
     revalidatePath(`/trips/${tripId}`)
     return { success: true }

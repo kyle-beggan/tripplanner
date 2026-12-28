@@ -17,6 +17,9 @@ const ConfirmationModal = dynamic(() => import('@/components/ui/ConfirmationModa
 const TripCalendar = dynamic(() => import('@/components/trips/TripCalendar'), { ssr: false })
 const TripWeatherSection = dynamic(() => import('@/components/trips/TripWeatherSection'), { ssr: false })
 
+import type { ActivityComment } from '@/app/trips/actions'
+import type { ActivityDetailsTab } from '@/components/activities/ActivityDetailsModal'
+
 interface ScheduledActivity {
     time: string
     description: string
@@ -26,6 +29,8 @@ interface ScheduledActivity {
     url?: string
     participants?: string[]
     creator_id?: string
+    creator_name?: string
+    comments?: ActivityComment[]
 }
 
 interface DailySchedule {
@@ -150,7 +155,7 @@ export default function TripLegItem({
     const [isDeletingActivity, setIsDeletingActivity] = useState(false)
     const [multipliers, setMultipliers] = useState<Record<string, number>>({})
     const [editingActivity, setEditingActivity] = useState<{ date: string, index?: number, data: ScheduledActivity } | null>(null)
-    const [viewingActivity, setViewingActivity] = useState<{ dayDate: string, index: number, data: ScheduledActivity } | null>(null)
+    const [viewingActivity, setViewingActivity] = useState<{ dayDate: string, index: number, data: ScheduledActivity, initialTab?: ActivityDetailsTab } | null>(null)
     const isAdminOrOwner = isEditable // matches the logic in page.tsx where isEditable = isOwner || isAdmin
 
     const promptRsvp = (message = 'RSVP to this trip first to register for activities.') => {
@@ -238,6 +243,127 @@ export default function TripLegItem({
         if (!isLive || pastDays.length === 0) return indexedSchedule
         return showPastDays ? indexedSchedule : indexedSchedule.filter((entry) => entry.dateKey >= todayStr)
     }, [isLive, pastDays.length, showPastDays, indexedSchedule, todayStr])
+
+    // Deep-link support: open ActivityDetailsModal when arriving from an activity notification
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+
+        const openFromParams = (params: {
+            tripId?: string | null
+            leg?: string | null
+            day?: string | null
+            activity?: string | null
+            title?: string | null
+            time?: string | null
+            tab?: string | null
+        }) => {
+            if (params.tripId && params.tripId !== tripId) return
+            if (!params.day && !params.title) return
+
+            if (params.leg !== null && params.leg !== undefined && params.leg !== '') {
+                const targetLeg = Number(params.leg)
+                if (Number.isNaN(targetLeg) || targetLeg !== legIndex) return
+            }
+
+            let matchedDay: DailySchedule | undefined
+            let matchedIndex = -1
+
+            if (params.day) {
+                matchedDay = fullSchedule.find((d) => d.date.split('T')[0] === params.day)
+                if (!matchedDay || !matchedDay.activities || matchedDay.activities.length === 0) return
+
+                if (params.title) {
+                    matchedIndex = matchedDay.activities.findIndex(
+                        (a) =>
+                            a.description === params.title &&
+                            (!params.time || a.time === params.time)
+                    )
+                    if (matchedIndex === -1) {
+                        matchedIndex = matchedDay.activities.findIndex((a) => a.description === params.title)
+                    }
+                }
+                if (matchedIndex === -1 && params.activity !== null && params.activity !== undefined && params.activity !== '') {
+                    const parsedIdx = Number(params.activity)
+                    if (!Number.isNaN(parsedIdx) && parsedIdx >= 0 && parsedIdx < matchedDay.activities.length) {
+                        matchedIndex = parsedIdx
+                    }
+                }
+            } else if (params.title) {
+                for (const d of fullSchedule) {
+                    const idx = (d.activities || []).findIndex((a) => a.description === params.title)
+                    if (idx !== -1) {
+                        matchedDay = d
+                        matchedIndex = idx
+                        break
+                    }
+                }
+            }
+
+            if (!matchedDay || matchedIndex === -1) return
+
+            const targetTab: ActivityDetailsTab =
+                params.tab === 'chat' || params.tab === 'photos' || params.tab === 'who'
+                    ? params.tab
+                    : 'details'
+
+            setIsOpen(true)
+            setActiveTab('schedule')
+            setViewingActivity({
+                dayDate: matchedDay.date,
+                index: matchedIndex,
+                data: matchedDay.activities[matchedIndex],
+                initialTab: targetTab,
+            })
+
+            // Clean query params so refresh doesn't re-open the modal
+            const url = new URL(window.location.href)
+            if (
+                url.searchParams.has('day') ||
+                url.searchParams.has('activity') ||
+                url.searchParams.has('leg') ||
+                url.searchParams.has('title') ||
+                url.searchParams.has('tab')
+            ) {
+                url.searchParams.delete('leg')
+                url.searchParams.delete('day')
+                url.searchParams.delete('activity')
+                url.searchParams.delete('title')
+                url.searchParams.delete('time')
+                url.searchParams.delete('tab')
+                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+            }
+        }
+
+        const sp = new URLSearchParams(window.location.search)
+        if (sp.get('day') || sp.get('title')) {
+            openFromParams({
+                leg: sp.get('leg'),
+                day: sp.get('day'),
+                activity: sp.get('activity'),
+                title: sp.get('title'),
+                time: sp.get('time'),
+                tab: sp.get('tab'),
+            })
+        }
+
+        const handleOpenActivityEvent = (e: Event) => {
+            const detail = (e as CustomEvent<{
+                tripId?: string
+                leg?: string | null
+                day?: string | null
+                activity?: string | null
+                title?: string | null
+                time?: string | null
+                tab?: string | null
+            }>).detail
+            if (detail) {
+                openFromParams(detail)
+            }
+        }
+
+        window.addEventListener('lfg:open-activity', handleOpenActivityEvent)
+        return () => window.removeEventListener('lfg:open-activity', handleOpenActivityEvent)
+    }, [tripId, legIndex, fullSchedule])
 
     const formatDate = (dateString: string | null | undefined, formatStr: string = 'MMM d, yyyy') => {
         if (!dateString) return ''
@@ -809,58 +935,74 @@ export default function TripLegItem({
                                                                                     </div>
 
                                                                                     {/* Floating Right-Edge Action Buttons */}
-                                                                                    {(isAdminOrOwner || item.creator_id === userId) && (
-                                                                                        <div className="flex flex-col items-center justify-start gap-1 pl-1.5 border-l border-gray-200/70 shrink-0">
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    toast.info('Text invite feature coming soon!')
-                                                                                                }}
-                                                                                                className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-full transition-colors"
-                                                                                                title="Send text invite"
-                                                                                                aria-label="Send text invite"
-                                                                                            >
-                                                                                                <MessageSquare className="w-3.5 h-3.5" />
-                                                                                            </button>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    handleEditActivity(day.date, iIdx, item)
-                                                                                                }}
-                                                                                                className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
-                                                                                                title="Edit activity"
-                                                                                                aria-label="Edit activity"
-                                                                                            >
-                                                                                                <Pencil className="w-3.5 h-3.5" />
-                                                                                            </button>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    handleDuplicateActivity(day.date, item)
-                                                                                                }}
-                                                                                                className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
-                                                                                                title="Duplicate activity"
-                                                                                                aria-label="Duplicate activity"
-                                                                                            >
-                                                                                                <Copy className="w-3.5 h-3.5" />
-                                                                                            </button>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    handleDeleteActivity(day.date, iIdx, item.description)
-                                                                                                }}
-                                                                                                className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors"
-                                                                                                title="Remove activity"
-                                                                                                aria-label="Remove activity"
-                                                                                            >
-                                                                                                <X className="w-3.5 h-3.5" />
-                                                                                            </button>
-                                                                                        </div>
-                                                                                    )}
+                                                                                    <div className="flex flex-col items-center justify-start gap-1 pl-1.5 border-l border-gray-200/70 shrink-0">
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation()
+                                                                                                setViewingActivity({
+                                                                                                    dayDate: day.date,
+                                                                                                    index: iIdx,
+                                                                                                    data: item,
+                                                                                                    initialTab: 'chat',
+                                                                                                })
+                                                                                            }}
+                                                                                            className={`relative p-1.5 rounded-full transition-colors ${
+                                                                                                (item.comments?.length || 0) > 0
+                                                                                                    ? 'text-purple-600 bg-purple-50 hover:bg-purple-100'
+                                                                                                    : 'text-gray-400 hover:text-purple-600 hover:bg-purple-50'
+                                                                                            }`}
+                                                                                            title="Activity chat & questions"
+                                                                                            aria-label="Activity chat & questions"
+                                                                                        >
+                                                                                            <MessageSquare className="w-3.5 h-3.5" />
+                                                                                            {(item.comments?.length || 0) > 0 && (
+                                                                                                <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-purple-600 px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white">
+                                                                                                    {item.comments!.length > 99 ? '99+' : item.comments!.length}
+                                                                                                </span>
+                                                                                            )}
+                                                                                        </button>
+                                                                                        {(isAdminOrOwner || item.creator_id === userId) && (
+                                                                                            <>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => {
+                                                                                                        e.stopPropagation()
+                                                                                                        handleEditActivity(day.date, iIdx, item)
+                                                                                                    }}
+                                                                                                    className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
+                                                                                                    title="Edit activity"
+                                                                                                    aria-label="Edit activity"
+                                                                                                >
+                                                                                                    <Pencil className="w-3.5 h-3.5" />
+                                                                                                </button>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => {
+                                                                                                        e.stopPropagation()
+                                                                                                        handleDuplicateActivity(day.date, item)
+                                                                                                    }}
+                                                                                                    className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
+                                                                                                    title="Duplicate activity"
+                                                                                                    aria-label="Duplicate activity"
+                                                                                                >
+                                                                                                    <Copy className="w-3.5 h-3.5" />
+                                                                                                </button>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => {
+                                                                                                        e.stopPropagation()
+                                                                                                        handleDeleteActivity(day.date, iIdx, item.description)
+                                                                                                    }}
+                                                                                                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors"
+                                                                                                    title="Remove activity"
+                                                                                                    aria-label="Remove activity"
+                                                                                                >
+                                                                                                    <X className="w-3.5 h-3.5" />
+                                                                                                </button>
+                                                                                            </>
+                                                                                        )}
+                                                                                    </div>
                                                                                 </div>
                                                                             </div>
                                                                         )
@@ -956,6 +1098,7 @@ export default function TripLegItem({
                                 userId={userId}
                                 isUserGoing={isUserGoing}
                                 isAdminOrOwner={isAdminOrOwner}
+                                initialTab={viewingActivity.initialTab}
                                 onEdit={() => {
                                     setViewingActivity(null)
                                     handleEditActivity(viewingActivity.dayDate, viewingActivity.index, liveActivity)

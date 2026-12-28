@@ -167,6 +167,49 @@ export default function NotificationBell({ userId }: { userId?: string }) {
         }
 
         if (item.url) {
+            try {
+                const parsed = new URL(item.url, window.location.origin)
+                const isSamePath = parsed.pathname === window.location.pathname
+                const isActivityNotif =
+                    item.type === 'activity_added' ||
+                    item.type === 'activity_updated' ||
+                    item.type === 'activity_reminder'
+
+                // Fallback for older activity notifications saved before deep-link query params existed
+                if (isActivityNotif && !parsed.searchParams.get('day') && !parsed.searchParams.get('title')) {
+                    const quotedTitle = item.body?.match(/"([^"]+)"/)?.[1]
+                    if (quotedTitle) {
+                        parsed.searchParams.set('title', quotedTitle)
+                    }
+                }
+
+                if (isSamePath && (parsed.searchParams.get('day') || parsed.searchParams.get('title'))) {
+                    window.dispatchEvent(
+                        new CustomEvent('lfg:open-activity', {
+                            detail: {
+                                tripId: item.trip_id,
+                                leg: parsed.searchParams.get('leg'),
+                                day: parsed.searchParams.get('day'),
+                                activity: parsed.searchParams.get('activity'),
+                                title: parsed.searchParams.get('title'),
+                                time: parsed.searchParams.get('time'),
+                                tab: parsed.searchParams.get('tab'),
+                            },
+                        })
+                    )
+                    return
+                }
+                if (isSamePath && parsed.searchParams.get('chat') === '1') {
+                    window.dispatchEvent(new CustomEvent('lfg:open-trip-chat', { detail: { tripId: item.trip_id } }))
+                    return
+                }
+
+                const targetUrl = `${parsed.pathname}${parsed.search}${parsed.hash}`
+                router.push(targetUrl)
+                return
+            } catch {
+                // Fall through to standard navigation
+            }
             router.push(item.url)
         }
     }

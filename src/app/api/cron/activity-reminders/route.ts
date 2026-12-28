@@ -141,7 +141,8 @@ async function handleReminderCron(request: Request) {
                 if (!dateStr) continue
 
                 const activities = Array.isArray(day.activities) ? day.activities : []
-                for (const act of activities) {
+                for (let actIdx = 0; actIdx < activities.length; actIdx++) {
+                    const act = activities[actIdx]
                     if (!act.time || !act.description) continue
                     const participantIds = Array.isArray(act.participants)
                         ? Array.from(new Set(act.participants.filter(Boolean)))
@@ -191,6 +192,8 @@ async function handleReminderCron(request: Request) {
                         time: act.time,
                         locationName: act.location_name,
                         estimatedCost: act.estimated_cost,
+                        legIndex: legIdx,
+                        activityIndex: actIdx,
                     })
 
                     remindersSent += usersToNotify.length

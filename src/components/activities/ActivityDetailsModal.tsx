@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import {
     X,
     Clock,
@@ -15,15 +16,27 @@ import {
     ExternalLink,
     DollarSign,
     MessageSquare,
+    MessageCircle,
     Pencil,
     Navigation,
     Lock,
-    Globe
+    Globe,
+    User,
+    Send
 } from 'lucide-react'
+import { format, isToday, isYesterday } from 'date-fns'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { toast } from 'sonner'
 import Image from 'next/image'
-import { addActivityPhotos, removeActivityPhoto, toggleActivityParticipation } from '@/app/trips/actions'
+import {
+    addActivityComment,
+    addActivityPhotos,
+    deleteActivityComment,
+    removeActivityPhoto,
+    toggleActivityParticipation,
+    type ActivityComment,
+} from '@/app/trips/actions'
 import { triggerHaptic } from '@/lib/native'
 import { compressImageFile, getDirectionsUrl, shareContent } from '@/lib/mobile-utils'
 
@@ -37,6 +50,8 @@ interface Participant {
         username?: string
     }
 }
+
+export type ActivityDetailsTab = 'details' | 'chat' | 'photos' | 'who'
 
 interface ActivityDetailsModalProps {
     isOpen: boolean
@@ -55,12 +70,26 @@ interface ActivityDetailsModalProps {
         participants?: string[]
         photos?: string[]
         creator_id?: string
+        creator_name?: string
+        comments?: ActivityComment[]
     }
     participants: Participant[]
     userId?: string
     isUserGoing: boolean
     isAdminOrOwner: boolean
+    initialTab?: ActivityDetailsTab
     onEdit?: () => void
+}
+
+function formatCommentTimestamp(iso: string): string {
+    try {
+        const dt = new Date(iso)
+        if (isToday(dt)) return format(dt, 'h:mm a')
+        if (isYesterday(dt)) return `Yesterday • ${format(dt, 'h:mm a')}`
+        return format(dt, 'MMM d • h:mm a')
+    } catch {
+        return ''
+    }
 }
 
 export default function ActivityDetailsModal({
@@ -75,12 +104,81 @@ export default function ActivityDetailsModal({
     userId,
     isUserGoing,
     isAdminOrOwner,
+    initialTab = 'details',
     onEdit
 }: ActivityDetailsModalProps) {
-    const [activeTab, setActiveTab] = useState<'details' | 'photos' | 'who'>('details')
+    const router = useRouter()
+    const [activeTab, setActiveTab] = useState<ActivityDetailsTab>(initialTab)
     const [uploading, setUploading] = useState(false)
     const [joining, setJoining] = useState(false)
+    const [comments, setComments] = useState<ActivityComment[]>(activity.comments || [])
+    const [draft, setDraft] = useState('')
+    const [sendingComment, setSendingComment] = useState(false)
+    const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
+    const chatBottomRef = useRef<HTMLDivElement>(null)
+
+    useEffect(() => {
+        setComments(activity.comments || [])
+    }, [activity.comments])
+
+    useEffect(() => {
+        if (isOpen) {
+            setActiveTab(initialTab || 'details')
+        }
+    }, [isOpen, initialTab, date, activityIndex])
+
+    // Lock background page scroll & interaction while the modal is open
+    useEffect(() => {
+        if (!isOpen || typeof document === 'undefined') return
+
+        const main = document.querySelector('main') as (HTMLElement & { inert?: boolean }) | null
+        const prevBodyOverflow = document.body.style.overflow
+        const prevMainOverflow = main?.style.overflow ?? ''
+        const prevMainTouchAction = main?.style.touchAction ?? ''
+        const prevMainInert = main?.inert ?? false
+
+        document.body.style.overflow = 'hidden'
+        if (main) {
+            main.style.overflow = 'hidden'
+            main.style.touchAction = 'none'
+            main.inert = true
+        }
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                onClose()
+            }
+        }
+        document.addEventListener('keydown', handleKeyDown)
+
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown)
+            document.body.style.overflow = prevBodyOverflow
+            if (main) {
+                main.style.overflow = prevMainOverflow
+                main.style.touchAction = prevMainTouchAction
+                main.inert = prevMainInert
+            }
+        }
+    }, [isOpen, onClose])
+
+    useEffect(() => {
+        if (isOpen && activeTab === 'chat' && comments.length > 0) {
+            const timer = setTimeout(() => {
+                chatBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+            }, 60)
+            return () => clearTimeout(timer)
+        }
+    }, [isOpen, activeTab, comments.length])
+
+    const participantById = useMemo(() => {
+        const map = new Map<string, Participant>()
+        for (const p of participants) {
+            map.set(p.user_id, p)
+        }
+        return map
+    }, [participants])
 
     const joinedParticipants = useMemo(() => {
         if (!isOpen || !activity.participants || activity.participants.length === 0) return []
@@ -88,9 +186,26 @@ export default function ActivityDetailsModal({
         return participants.filter(p => participantIds.has(p.user_id))
     }, [isOpen, participants, activity.participants])
 
+    const creatorProfile = useMemo(() => {
+        if (!activity.creator_id) return null
+        return participantById.get(activity.creator_id)?.profile || null
+    }, [participantById, activity.creator_id])
+
+    const addedByName =
+        creatorProfile?.full_name ||
+        creatorProfile?.first_name ||
+        creatorProfile?.username ||
+        activity.creator_name ||
+        null
+
     const photos = activity.photos || []
 
-    if (!isOpen) return null
+    if (!isOpen || typeof document === 'undefined') return null
+
+    const isParticipating = Boolean(userId && activity.participants?.includes(userId))
+    const canComment = Boolean(userId && (isUserGoing || isAdminOrOwner || isParticipating))
+    const canEdit = Boolean(onEdit && (isAdminOrOwner || (userId && activity.creator_id === userId)))
+    const registeredNotifyCount = (activity.participants || []).filter((uid) => uid && uid !== userId).length
 
     const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         try {
@@ -140,11 +255,9 @@ export default function ActivityDetailsModal({
 
     const handleRemovePhoto = async (photoUrl: string) => {
         try {
-            // Extract file path from URL if needed for storage deletion, 
-            // but for now just remove from DB as per simplicity
             await removeActivityPhoto(tripId, legIndex, date, activityIndex, photoUrl)
             toast.success('Photo removed')
-        } catch (error) {
+        } catch {
             toast.error('Failed to remove photo')
         }
     }
@@ -165,15 +278,59 @@ export default function ActivityDetailsModal({
             } else {
                 toast.error(result.message || 'Failed to update participation')
             }
-        } catch (error) {
+        } catch {
             toast.error('An error occurred')
         } finally {
             setJoining(false)
         }
     }
 
-    const isParticipating = userId && activity.participants?.includes(userId)
-    const canEdit = Boolean(onEdit && (isAdminOrOwner || (userId && activity.creator_id === userId)))
+    const handleSendComment = async (e?: React.FormEvent) => {
+        e?.preventDefault()
+        const trimmed = draft.trim()
+        if (!trimmed || sendingComment) return
+
+        void triggerHaptic('light')
+        setSendingComment(true)
+        try {
+            const res = await addActivityComment(tripId, legIndex, date, activityIndex, trimmed)
+            if (!res.success) {
+                toast.error(res.message || 'Failed to post comment')
+                return
+            }
+
+            if (res.comment) {
+                setComments((prev) => [...prev, res.comment!])
+            }
+            setDraft('')
+            void triggerHaptic('success')
+            router.refresh()
+        } catch {
+            toast.error('Failed to post comment')
+        } finally {
+            setSendingComment(false)
+        }
+    }
+
+    const handleDeleteComment = async (commentId: string) => {
+        if (deletingCommentId) return
+        void triggerHaptic('light')
+        setDeletingCommentId(commentId)
+        try {
+            const res = await deleteActivityComment(tripId, legIndex, date, activityIndex, commentId)
+            if (!res.success) {
+                toast.error(res.message || 'Failed to delete comment')
+                return
+            }
+            setComments((prev) => prev.filter((c) => c.id !== commentId))
+            void triggerHaptic('success')
+            router.refresh()
+        } catch {
+            toast.error('Failed to delete comment')
+        } finally {
+            setDeletingCommentId(null)
+        }
+    }
 
     const formatTime = (timeStr: string) => {
         const [h, m] = timeStr.split(':')
@@ -193,8 +350,13 @@ export default function ActivityDetailsModal({
         })
     }
 
-    return (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
+    return createPortal(
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activity.description}
+            className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-6"
+        >
             {/* Backdrop */}
             <div
                 className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
@@ -202,7 +364,7 @@ export default function ActivityDetailsModal({
             />
 
             {/* Modal / Mobile Bottom Sheet */}
-            <div className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl h-[86dvh] sm:h-[600px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+            <div className="relative bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl h-[88dvh] sm:h-[640px] max-h-[92dvh] flex flex-col overflow-hidden ring-1 ring-black/5 overscroll-contain animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
                 {/* Mobile Drag Handle */}
                 <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0">
                     <div className="h-1 w-10 rounded-full bg-gray-300" />
@@ -230,7 +392,7 @@ export default function ActivityDetailsModal({
                     <div className="px-4 sm:px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3 shrink-0">
                         <p className="text-xs font-medium text-amber-900 flex items-center gap-1.5">
                             <Lock className="w-3.5 h-3.5 shrink-0 text-amber-700" />
-                            <span>View-only preview — RSVP to this trip first to register for activities.</span>
+                            <span>View-only preview — RSVP to this trip first to register or ask questions.</span>
                         </p>
                         <button
                             type="button"
@@ -247,13 +409,13 @@ export default function ActivityDetailsModal({
                 )}
 
                 {/* Tabs */}
-                <div className="px-4 sm:px-6 py-3 sm:py-4 shrink-0">
-                    <div role="tablist" aria-label="Activity details sections" className="grid grid-cols-3 p-1 bg-gray-100 rounded-xl">
+                <div className="px-4 sm:px-6 py-3 shrink-0">
+                    <div role="tablist" aria-label="Activity details sections" className="grid grid-cols-4 p-1 bg-gray-100 rounded-xl gap-0.5">
                         <button
                             role="tab"
                             aria-selected={activeTab === 'details'}
                             onClick={() => setActiveTab('details')}
-                            className={`min-h-[38px] py-2 px-2 text-xs sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'details'
+                            className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'details'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
@@ -262,28 +424,40 @@ export default function ActivityDetailsModal({
                         </button>
                         <button
                             role="tab"
-                            aria-selected={activeTab === 'photos'}
-                            onClick={() => setActiveTab('photos')}
-                            className={`min-h-[38px] py-2 px-2 text-xs sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'photos'
+                            aria-selected={activeTab === 'chat'}
+                            onClick={() => setActiveTab('chat')}
+                            className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'chat'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
                         >
-                            <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                            <span>Photos ({photos.length})</span>
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>Q&amp;A{comments.length > 0 ? ` (${comments.length})` : ''}</span>
+                        </button>
+                        <button
+                            role="tab"
+                            aria-selected={activeTab === 'photos'}
+                            onClick={() => setActiveTab('photos')}
+                            className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'photos'
+                                ? 'bg-white text-indigo-600 shadow-sm'
+                                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
+                                }`}
+                        >
+                            <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span>Photos{photos.length > 0 ? ` (${photos.length})` : ''}</span>
                         </button>
                         <button
                             role="tab"
                             aria-selected={activeTab === 'who'}
                             onClick={() => setActiveTab('who')}
-                            className={`min-h-[38px] py-2 px-2 text-xs sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'who'
+                            className={`min-h-[38px] py-2 px-1.5 text-[11px] sm:text-sm font-semibold transition-all rounded-lg flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'who'
                                 ? 'bg-white text-indigo-600 shadow-sm'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/50'
                                 }`}
                         >
-                            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                            <span className="sm:hidden">Squad ({joinedParticipants.length})</span>
-                            <span className="hidden sm:inline">Who&apos;s Coming ({joinedParticipants.length})</span>
+                            <Users className="w-3.5 h-3.5 shrink-0" />
+                            <span className="sm:hidden">Squad{joinedParticipants.length > 0 ? ` (${joinedParticipants.length})` : ''}</span>
+                            <span className="hidden sm:inline">Going ({joinedParticipants.length})</span>
                         </button>
                     </div>
                 </div>
@@ -291,7 +465,7 @@ export default function ActivityDetailsModal({
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-6 pt-1 scroll-smooth">
                     {activeTab === 'details' && (
-                        <div className="space-y-6 animate-in slide-in-from-bottom-2 duration-300">
+                        <div className="space-y-5 animate-in slide-in-from-bottom-2 duration-300">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div className="p-4 bg-indigo-50 rounded-xl border border-indigo-100 flex flex-col justify-between h-full">
                                     <div>
@@ -369,6 +543,60 @@ export default function ActivityDetailsModal({
                                 </div>
                             )}
 
+                            {addedByName && (
+                                <div className="flex items-center gap-3 px-4 py-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    {creatorProfile?.avatar_url ? (
+                                        <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-white">
+                                            <Image
+                                                src={creatorProfile.avatar_url}
+                                                alt={addedByName}
+                                                fill
+                                                sizes="32px"
+                                                className="object-cover"
+                                            />
+                                        </div>
+                                    ) : (
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 font-bold text-xs ring-2 ring-white">
+                                            <User className="h-4 w-4" />
+                                        </div>
+                                    )}
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                                            Added by
+                                        </p>
+                                        <p className="text-sm font-bold text-gray-900 truncate">
+                                            {addedByName}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Quick entry point to Activity Q&A / Chat */}
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('chat')}
+                                className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-purple-50/70 hover:bg-purple-50 rounded-xl border border-purple-100 transition-colors text-left"
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-100 text-purple-700">
+                                        <MessageCircle className="h-4 w-4" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-bold text-gray-900">
+                                            Questions &amp; Activity Chat
+                                        </p>
+                                        <p className="text-xs text-gray-600 truncate">
+                                            {comments.length > 0
+                                                ? `${comments.length} comment${comments.length === 1 ? '' : 's'} — tap to view or reply`
+                                                : 'Ask a question — notifies everyone registered'}
+                                        </p>
+                                    </div>
+                                </div>
+                                <span className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-purple-700 border border-purple-200 shadow-xs">
+                                    {comments.length > 0 ? 'Open Chat' : 'Ask'}
+                                </span>
+                            </button>
+
                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
                                 <div>
                                     <h3 className="text-sm font-bold text-gray-900 mb-1 uppercase tracking-tight">Participation</h3>
@@ -380,73 +608,195 @@ export default function ActivityDetailsModal({
                                                 : "Join this activity to coordinate with others."}
                                     </p>
                                 </div>
-                                    {userId && (isUserGoing || isParticipating) && (isAdminOrOwner || activity.creator_id === userId) && (
-                                        <button
-                                            onClick={async (e) => {
-                                                e.stopPropagation()
-                                                void triggerHaptic('light')
-                                                const url = typeof window !== 'undefined'
-                                                    ? `${window.location.origin}/trips/${tripId}`
-                                                    : `https://lfgplaces.com/trips/${tripId}`
-                                                const where = activity.location_name ? ` at ${activity.location_name}` : ''
-                                                const res = await shareContent({
-                                                    title: activity.description,
-                                                    text: `Join us for ${activity.description}${where} (${formatTime(activity.time)})!`,
-                                                    url,
-                                                })
-                                                if (res === 'copied') {
-                                                    void triggerHaptic('success')
-                                                    toast.success('Activity invite link copied!')
-                                                } else if (res === 'shared') {
-                                                    void triggerHaptic('success')
-                                                }
-                                            }}
-                                            className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
-                                            title="Share activity invite"
-                                        >
-                                            <MessageSquare className="w-4 h-4" />
-                                            Share Invite
-                                        </button>
-                                    )}
-                                    {!isParticipating && !isUserGoing ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                void triggerHaptic('light')
-                                                onClose()
-                                                window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
-                                            }}
-                                            className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
-                                        >
-                                            <Lock className="w-4 h-4" />
-                                            RSVP to Join
-                                        </button>
-                                    ) : (
-                                        <button
-                                            onClick={handleToggleParticipation}
-                                            disabled={joining || !userId}
-                                            className={`w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 ${isParticipating
-                                                ? 'bg-green-100 text-green-700 border border-green-200 hover:bg-red-50 hover:text-red-600 hover:border-red-100'
-                                                : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                                                }`}
-                                        >
-                                            {joining ? (
-                                                <Loader2 className="w-4 h-4 animate-spin" />
-                                            ) : isParticipating ? (
-                                                <>
-                                                    <Check className="w-4 h-4" />
-                                                    Going
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <Plus className="w-4 h-4" />
-                                                    Join Activity
-                                                </>
-                                            )}
-                                        </button>
-                                    )}
-                                </div>
+                                {userId && (isUserGoing || isParticipating) && (isAdminOrOwner || activity.creator_id === userId) && (
+                                    <button
+                                        onClick={async (e) => {
+                                            e.stopPropagation()
+                                            void triggerHaptic('light')
+                                            const url = typeof window !== 'undefined'
+                                                ? `${window.location.origin}/trips/${tripId}`
+                                                : `https://lfgplaces.com/trips/${tripId}`
+                                            const where = activity.location_name ? ` at ${activity.location_name}` : ''
+                                            const res = await shareContent({
+                                                title: activity.description,
+                                                text: `Join us for ${activity.description}${where} (${formatTime(activity.time)})!`,
+                                                url,
+                                            })
+                                            if (res === 'copied') {
+                                                void triggerHaptic('success')
+                                                toast.success('Activity invite link copied!')
+                                            } else if (res === 'shared') {
+                                                void triggerHaptic('success')
+                                            }
+                                        }}
+                                        className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
+                                        title="Share activity invite"
+                                    >
+                                        <MessageSquare className="w-4 h-4" />
+                                        Share Invite
+                                    </button>
+                                )}
+                                {!isParticipating && !isUserGoing ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            void triggerHaptic('light')
+                                            onClose()
+                                            window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
+                                        }}
+                                        className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                                    >
+                                        <Lock className="w-4 h-4" />
+                                        RSVP to Join
+                                    </button>
+                                ) : (
+                                    <button
+                                        onClick={handleToggleParticipation}
+                                        disabled={joining || !userId}
+                                        className={`w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-[11px] sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 ${isParticipating
+                                            ? 'bg-green-100 text-green-700 border border-green-200 hover:bg-red-50 hover:text-red-600 hover:border-red-100'
+                                            : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                                            }`}
+                                    >
+                                        {joining ? (
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                        ) : isParticipating ? (
+                                            <>
+                                                <Check className="w-4 h-4" />
+                                                Going
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Plus className="w-4 h-4" />
+                                                Join Activity
+                                            </>
+                                        )}
+                                    </button>
+                                )}
                             </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'chat' && (
+                        <div className="space-y-3 animate-in slide-in-from-bottom-2 duration-300">
+                            {comments.length === 0 ? (
+                                <div className="flex flex-col items-center justify-center py-14 px-4 text-center bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
+                                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-purple-100 text-purple-600 mb-3">
+                                        <MessageCircle className="w-6 h-6" />
+                                    </div>
+                                    <p className="text-gray-900 font-bold">No questions or comments yet</p>
+                                    <p className="text-xs sm:text-sm text-gray-500 mt-1 max-w-xs">
+                                        Have a question about timing, attire, tickets, or meeting up? Ask below — everyone registered for this activity will get a notification.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {comments.map((comment) => {
+                                        const liveParticipant = participantById.get(comment.user_id)
+                                        const displayName =
+                                            liveParticipant?.profile?.full_name ||
+                                            liveParticipant?.profile?.first_name ||
+                                            comment.author_name ||
+                                            'Traveler'
+                                        const avatarUrl =
+                                            liveParticipant?.profile?.avatar_url ||
+                                            comment.author_avatar ||
+                                            null
+                                        const isMine = userId === comment.user_id
+                                        const canDelete = isMine || isAdminOrOwner
+                                        const commenterIsGoing = Boolean(
+                                            activity.participants?.includes(comment.user_id)
+                                        )
+
+                                        return (
+                                            <div
+                                                key={comment.id}
+                                                className={`group flex items-start gap-2.5 ${isMine ? 'flex-row-reverse' : ''}`}
+                                            >
+                                                {avatarUrl ? (
+                                                    <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-gray-100 mt-0.5">
+                                                        <Image
+                                                            src={avatarUrl}
+                                                            alt={displayName}
+                                                            fill
+                                                            sizes="32px"
+                                                            className="object-cover"
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs ring-2 ring-gray-100 mt-0.5">
+                                                        {displayName.charAt(0).toUpperCase()}
+                                                    </div>
+                                                )}
+
+                                                <div className={`min-w-0 max-w-[82%] flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                                                    <div className={`flex items-center gap-1.5 mb-1 px-0.5 ${isMine ? 'flex-row-reverse' : ''}`}>
+                                                        <span className="text-xs font-bold text-gray-800 truncate">
+                                                            {isMine ? 'You' : displayName}
+                                                        </span>
+                                                        {commenterIsGoing && (
+                                                            <span className="rounded-full bg-green-100 px-1.5 py-0.2 text-[9px] font-bold text-green-700">
+                                                                Going
+                                                            </span>
+                                                        )}
+                                                        <span className="text-[10px] text-gray-400 whitespace-nowrap">
+                                                            {formatCommentTimestamp(comment.created_at)}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-1.5">
+                                                        {canDelete && isMine && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void handleDeleteComment(comment.id)}
+                                                                disabled={deletingCommentId === comment.id}
+                                                                aria-label="Delete comment"
+                                                                title="Delete comment"
+                                                                className="p-1 text-gray-300 hover:text-red-500 rounded-full transition-colors sm:opacity-0 sm:group-hover:opacity-100"
+                                                            >
+                                                                {deletingCommentId === comment.id ? (
+                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                )}
+                                                            </button>
+                                                        )}
+
+                                                        <div
+                                                            className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-xs ${
+                                                                isMine
+                                                                    ? 'bg-indigo-600 text-white rounded-tr-sm'
+                                                                    : 'bg-gray-100 text-gray-900 rounded-tl-sm'
+                                                            }`}
+                                                        >
+                                                            {comment.content}
+                                                        </div>
+
+                                                        {canDelete && !isMine && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void handleDeleteComment(comment.id)}
+                                                                disabled={deletingCommentId === comment.id}
+                                                                aria-label="Delete comment"
+                                                                title="Delete comment"
+                                                                className="p-1 text-gray-300 hover:text-red-500 rounded-full transition-colors sm:opacity-0 sm:group-hover:opacity-100"
+                                                            >
+                                                                {deletingCommentId === comment.id ? (
+                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                )}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                    <div ref={chatBottomRef} />
+                                </div>
+                            )}
+                        </div>
                     )}
 
                     {activeTab === 'photos' && (
@@ -566,27 +916,90 @@ export default function ActivityDetailsModal({
                     )}
                 </div>
 
-                {/* Footer */}
-                <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3 shrink-0">
-                    {canEdit ? (
+                {/* Footer / Chat Composer */}
+                {activeTab === 'chat' ? (
+                    <div className="px-4 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3.5 bg-gray-50/90 border-t border-gray-100 shrink-0">
+                        {canComment ? (
+                            <form onSubmit={(e) => void handleSendComment(e)} className="space-y-1.5">
+                                <div className="flex items-end gap-2">
+                                    <textarea
+                                        value={draft}
+                                        onChange={(e) => setDraft(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && !e.shiftKey) {
+                                                e.preventDefault()
+                                                void handleSendComment()
+                                            }
+                                        }}
+                                        placeholder="Ask a question or post a comment..."
+                                        rows={1}
+                                        maxLength={2000}
+                                        className="flex-1 min-w-0 resize-none rounded-2xl border border-gray-200 bg-white px-3.5 py-2.5 text-base sm:text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 max-h-28"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={!draft.trim() || sendingComment}
+                                        aria-label="Send comment"
+                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                    >
+                                        {sendingComment ? (
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                        ) : (
+                                            <Send className="w-4 h-4" />
+                                        )}
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-gray-400 px-1">
+                                    {registeredNotifyCount > 0
+                                        ? `Notifies ${registeredNotifyCount} registered attendee${registeredNotifyCount === 1 ? '' : 's'}.`
+                                        : 'Comments notify users who are registered for this activity.'}
+                                </p>
+                            </form>
+                        ) : (
+                            <div className="flex items-center justify-between gap-3 py-1">
+                                <p className="text-xs font-medium text-gray-600 flex items-center gap-1.5">
+                                    <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>RSVP to this trip to ask a question or comment.</span>
+                                </p>
+                                {userId && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            void triggerHaptic('light')
+                                            onClose()
+                                            window.dispatchEvent(new CustomEvent('open-rsvp-modal'))
+                                        }}
+                                        className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                                    >
+                                        RSVP Now
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between gap-3 shrink-0">
+                        {canEdit ? (
+                            <button
+                                type="button"
+                                onClick={onEdit}
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-sm font-bold hover:bg-indigo-100 transition-colors shadow-sm"
+                            >
+                                <Pencil className="w-4 h-4" />
+                                Edit Activity
+                            </button>
+                        ) : <div />}
                         <button
                             type="button"
-                            onClick={onEdit}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-sm font-bold hover:bg-indigo-100 transition-colors shadow-sm"
+                            onClick={onClose}
+                            className="px-6 py-2.5 bg-white text-gray-700 border border-gray-200 rounded-xl text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
                         >
-                            <Pencil className="w-4 h-4" />
-                            Edit Activity
+                            Close
                         </button>
-                    ) : <div />}
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-6 py-2.5 bg-white text-gray-700 border border-gray-200 rounded-xl text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
-                    >
-                        Close
-                    </button>
-                </div>
+                    </div>
+                )}
             </div>
-        </div>
+        </div>,
+        document.body
     )
 }

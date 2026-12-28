@@ -41,7 +41,7 @@ export default function TripChatButton({
         notifyUnreadChanged()
     }, [])
 
-    // Auto-open chat if navigated from a trip_chat push notification or notification bell (?chat=1)
+    // Auto-open chat if navigated from a trip_chat push notification or notification bell (?chat=1 or same-page event)
     useEffect(() => {
         if (typeof window === 'undefined') return
         const params = new URLSearchParams(window.location.search)
@@ -52,7 +52,16 @@ export default function TripChatButton({
             const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
             window.history.replaceState({}, '', nextUrl)
         }
-    }, [openChat])
+
+        const onOpenChatEvent = (e: Event) => {
+            const detail = (e as CustomEvent<{ tripId?: string }>).detail
+            if (!detail?.tripId || detail.tripId === tripId) {
+                openChat()
+            }
+        }
+        window.addEventListener('lfg:open-trip-chat', onOpenChatEvent)
+        return () => window.removeEventListener('lfg:open-trip-chat', onOpenChatEvent)
+    }, [openChat, tripId])
 
     // Live unread counter while the chat modal is closed
     useEffect(() => {

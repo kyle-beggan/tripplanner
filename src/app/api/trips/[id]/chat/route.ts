@@ -235,6 +235,7 @@ export async function GET(_request: Request, context: RouteContext) {
                 .eq('user_id', user.id)
                 .eq('trip_id', tripId)
                 .eq('type', 'trip_chat')
+                .eq('url', `/trips/${tripId}?chat=1`)
                 .is('read_at', null),
         ])
 
