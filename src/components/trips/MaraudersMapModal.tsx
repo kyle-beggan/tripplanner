@@ -198,6 +198,7 @@ export default function MaraudersMapModal({
 }: MaraudersMapModalProps) {
     const viewport = useModalViewportLock(isOpen)
     const [locations, setLocations] = useState<MemberLocation[]>([])
+    const [hasSwornOath, setHasSwornOath] = useState(false)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [mapStyle, setMapStyle] = useState<'parchment' | 'standard'>('parchment')
@@ -249,6 +250,13 @@ export default function MaraudersMapModal({
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [myLocation?.status_note])
+
+    // Reset oath dialog whenever the map modal is reopened
+    useEffect(() => {
+        if (isOpen) {
+            setHasSwornOath(false)
+        }
+    }, [isOpen])
 
     // Escape key closes modal
     useEffect(() => {
@@ -693,6 +701,15 @@ export default function MaraudersMapModal({
         )
     }
 
+    // Oath confirmation gate before interacting with the map
+    const handleSwearOath = () => {
+        void triggerHaptic('medium')
+        setHasSwornOath(true)
+        if (!myLocation) {
+            handleUpdateGps()
+        }
+    }
+
     // "Mischief Managed" — remove own pin immediately
     const handleMischiefManaged = async () => {
         if (hidingPin) return
@@ -852,14 +869,14 @@ export default function MaraudersMapModal({
                                 type="button"
                                 onClick={handleUpdateGps}
                                 disabled={gpsUpdating || savingPin}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4b3621] px-3 py-1.5 text-xs font-bold text-[#fef9ec] shadow-sm hover:bg-[#3a2714] disabled:opacity-50 transition-colors"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4b3621] px-3 py-1.5 text-xs font-bold text-[#fef9ec] shadow-sm hover:bg-[#3a2714] disabled:opacity-50 transition-colors whitespace-nowrap"
                             >
                                 {gpsUpdating || savingPin ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                                    <LocateFixed className="h-3.5 w-3.5 text-amber-300" />
                                 )}
-                                <span>I Solemnly Swear... (Share GPS)</span>
+                                <span>Share GPS</span>
                             </button>
                         ) : (
                             <>
@@ -1145,7 +1162,7 @@ export default function MaraudersMapModal({
                     {locations.length === 0 ? (
                         <div className="flex items-center justify-between gap-3 py-1">
                             <p className="text-xs font-serif text-[#6b4f33]">
-                                No footprints on the map yet — tap <strong>I Solemnly Swear...</strong> or <strong>Check In</strong> to reveal yourself.
+                                No footprints on the map yet — tap <strong>Share GPS</strong> or <strong>Check In / Pin</strong> to reveal yourself.
                             </p>
                         </div>
                     ) : (
@@ -1219,6 +1236,57 @@ export default function MaraudersMapModal({
                         </div>
                     )}
                 </div>
+
+                {/* Custom Parchment Oath Dialog — must be accepted before interacting with the map */}
+                {!hasSwornOath && (
+                    <div
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="marauders-oath-title"
+                        className="absolute inset-0 z-40 flex items-center justify-center p-5 bg-[#2a1d10]/70 backdrop-blur-xs"
+                    >
+                        <div className="w-full max-w-sm rounded-3xl bg-[#fbf5e6] border-2 border-[#c6a76f] shadow-2xl p-6 text-center space-y-4">
+                            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#4b3621] text-amber-200 shadow-md ring-4 ring-[#efe1be]">
+                                <Footprints className="h-7 w-7" />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8b6b43]">
+                                    Messrs. LFG Places Present
+                                </p>
+                                <h3
+                                    id="marauders-oath-title"
+                                    className="text-xl font-bold font-serif text-[#3a2714]"
+                                >
+                                    The Marauder&apos;s Map
+                                </h3>
+                                <p className="text-xs sm:text-sm text-[#6b4f33] leading-relaxed">
+                                    Reveal your squad&apos;s last known locations for{' '}
+                                    <span className="font-semibold text-[#3a2714]">{tripName}</span>.
+                                    You can vanish anytime by tapping <strong>Mischief Managed</strong>.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2.5 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={handleSwearOath}
+                                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#4b3621] px-4 py-3.5 text-sm font-bold font-serif text-[#fef9ec] shadow-md hover:bg-[#3a2714] active:scale-[0.98] transition-all leading-snug text-center"
+                                >
+                                    <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
+                                    <span>I Solemnly Swear That I Am Up to No Good</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="w-full rounded-xl py-2 text-xs font-semibold text-[#7c6244] hover:text-[#3a2714] hover:bg-[#efe1be]/70 transition-colors"
+                                >
+                                    Not right now
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>,
         document.body
