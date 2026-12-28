@@ -1,6 +1,31 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { getAdminSupabase } from '@/lib/notifications'
+import { getAdminSupabase, isFirebaseAdminConfigured } from '@/lib/notifications'
+
+export async function GET() {
+    const supabase = await createClient()
+    const {
+        data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const { data, error } = await supabase
+        .from('user_device_tokens')
+        .select('platform, updated_at')
+        .eq('user_id', user.id)
+        .order('updated_at', { ascending: false })
+
+    return NextResponse.json({
+        deviceCount: error ? 0 : (data?.length || 0),
+        platforms: error ? [] : (data || []).map((r) => r.platform),
+        lastUpdated: error ? null : (data?.[0]?.updated_at || null),
+        firebaseConfigured: isFirebaseAdminConfigured(),
+        tableError: error ? error.message : null,
+    })
+}
 
 export async function POST(request: Request) {
     const supabase = await createClient()

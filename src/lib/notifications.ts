@@ -83,6 +83,10 @@ export function formatActivityDateShort(dateStr?: string | null): string {
     })
 }
 
+export function isFirebaseAdminConfigured(): boolean {
+    return getFirebaseApp() !== null
+}
+
 export type NotificationKind = ActivityEmailKind | 'trip_chat'
 
 const INVALID_TOKEN_CODES = new Set([
@@ -100,12 +104,15 @@ export async function sendPushToUsers(
         type: NotificationKind
         tripId: string
     }
-): Promise<{ sentCount: number; failCount: number }> {
+): Promise<{ sentCount: number; failCount: number; errors: string[] }> {
     const app = getFirebaseApp()
     const admin = getAdminSupabase()
     const uniqueIds = Array.from(new Set(userIds.filter(Boolean)))
-    if (!app || !admin || uniqueIds.length === 0) {
-        return { sentCount: 0, failCount: 0 }
+    if (!app) {
+        return { sentCount: 0, failCount: 0, errors: ['Firebase Admin is not configured on the server'] }
+    }
+    if (!admin || uniqueIds.length === 0) {
+        return { sentCount: 0, failCount: 0, errors: [] }
     }
 
     const { data: tokenRows, error } = await admin
@@ -114,7 +121,11 @@ export async function sendPushToUsers(
         .in('user_id', uniqueIds)
 
     if (error || !tokenRows || tokenRows.length === 0) {
-        return { sentCount: 0, failCount: 0 }
+        return {
+            sentCount: 0,
+            failCount: 0,
+            errors: error ? [error.message] : ['No registered push device tokens found for recipient(s)'],
+        }
     }
 
     // Fetch live unread notification counts per user for app icon badge
@@ -133,6 +144,7 @@ export async function sendPushToUsers(
 
     const messaging = getMessaging(app)
     const staleTokens: string[] = []
+    const errors: string[] = []
     let sentCount = 0
     let failCount = 0
 
@@ -196,6 +208,8 @@ export async function sendPushToUsers(
                 } else {
                     failCount++
                     const code = res.error?.code
+                    const msg = res.error?.message || code || 'Unknown FCM error'
+                    errors.push(code ? `${code}: ${msg}` : msg)
                     if (code && INVALID_TOKEN_CODES.has(code)) {
                         staleTokens.push(batch[idx].token)
                     }
@@ -203,6 +217,7 @@ export async function sendPushToUsers(
             })
         } catch (err) {
             console.error('[Push] Batch send error:', err)
+            errors.push(err instanceof Error ? err.message : 'Batch send failed')
             failCount += batch.length
         }
     }
@@ -211,7 +226,7 @@ export async function sendPushToUsers(
         await admin.from('user_device_tokens').delete().in('token', staleTokens)
     }
 
-    return { sentCount, failCount }
+    return { sentCount, failCount, errors }
 }
 
 export interface ActivityNotificationFanoutParams {

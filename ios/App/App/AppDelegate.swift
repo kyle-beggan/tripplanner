@@ -14,7 +14,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         #if canImport(FirebaseCore)
         if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil {
-            FirebaseApp.configure()
+            if FirebaseApp.app() == nil {
+                FirebaseApp.configure()
+            }
+            #if canImport(FirebaseMessaging)
+            Messaging.messaging().delegate = self
+            #endif
         }
         #endif
         return true
@@ -27,15 +32,15 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         #if canImport(FirebaseMessaging)
         Messaging.messaging().apnsToken = deviceToken
         Messaging.messaging().token { token, error in
-            if let error = error {
-                NotificationCenter.default.post(
-                    name: .capacitorDidFailToRegisterForRemoteNotifications,
-                    object: error
-                )
-            } else if let token = token {
+            if let token = token, !token.isEmpty {
                 NotificationCenter.default.post(
                     name: .capacitorDidRegisterForRemoteNotifications,
                     object: token
+                )
+            } else if let error = error {
+                NotificationCenter.default.post(
+                    name: .capacitorDidFailToRegisterForRemoteNotifications,
+                    object: error
                 )
             }
         }
@@ -74,3 +79,15 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         ApplicationDelegateProxy.shared.application(application, supportedInterfaceOrientationsFor: window)
     }
 }
+
+#if canImport(FirebaseMessaging)
+extension AppDelegate: MessagingDelegate {
+    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
+        guard let token = fcmToken, !token.isEmpty else { return }
+        NotificationCenter.default.post(
+            name: .capacitorDidRegisterForRemoteNotifications,
+            object: token
+        )
+    }
+}
+#endif
