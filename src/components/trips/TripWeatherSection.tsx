@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
     Sun,
     CloudSun,
@@ -14,13 +14,18 @@ import {
     Wind,
     MapPin,
     Sparkles,
+    History,
+    ChevronDown,
+    ChevronUp,
 } from 'lucide-react'
+import { format } from 'date-fns'
 import type { DailyWeatherCard, WeatherCategory } from '@/app/api/trips/[id]/weather/route'
 
 interface TripWeatherSectionProps {
     tripId: string
     legIndex?: number
     isMultiLeg?: boolean
+    isLive?: boolean
 }
 
 function formatWeatherDate(ymd: string): { weekday: string; monthDay: string } {
@@ -93,6 +98,7 @@ export default function TripWeatherSection({
     tripId,
     legIndex,
     isMultiLeg = false,
+    isLive = false,
 }: TripWeatherSectionProps) {
     const [days, setDays] = useState<DailyWeatherCard[]>([])
     const [loading, setLoading] = useState(true)
@@ -100,6 +106,19 @@ export default function TripWeatherSection({
     const [hasForecast, setHasForecast] = useState(false)
     const [hasHistorical, setHasHistorical] = useState(false)
     const [unit, setUnit] = useState<'F' | 'C'>('F')
+    const [showPastDays, setShowPastDays] = useState(false)
+
+    const todayStr = format(new Date(), 'yyyy-MM-dd')
+
+    const pastDays = useMemo(
+        () => (isLive ? days.filter((d) => d.date.split('T')[0] < todayStr) : []),
+        [isLive, days, todayStr]
+    )
+
+    const visibleDays = useMemo(() => {
+        if (!isLive || pastDays.length === 0) return days
+        return showPastDays ? days : days.filter((d) => d.date.split('T')[0] >= todayStr)
+    }, [isLive, pastDays.length, showPastDays, days, todayStr])
 
     useEffect(() => {
         let cancelled = false
@@ -207,9 +226,44 @@ export default function TripWeatherSection({
                 </div>
             </div>
 
+            {/* Collapsible Past Weather Days Toggle during Live Trips */}
+            {isLive && pastDays.length > 0 && (
+                <button
+                    type="button"
+                    onClick={() => setShowPastDays((prev) => !prev)}
+                    className="w-full inline-flex items-center justify-between gap-2 rounded-xl border border-gray-200/90 bg-gray-50 hover:bg-gray-100/80 px-4 py-2.5 text-xs sm:text-sm font-semibold text-gray-700 transition-colors"
+                >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                        <History className="h-4 w-4 text-gray-500 shrink-0" />
+                        <span className="truncate">
+                            {showPastDays
+                                ? `Hide ${pastDays.length} past ${pastDays.length === 1 ? 'day' : 'days'}`
+                                : `Show ${pastDays.length} past ${pastDays.length === 1 ? 'day' : 'days'}`}
+                            {!showPastDays && pastDays.length > 0 && (
+                                <span className="text-gray-400 font-normal ml-1.5">
+                                    ({formatWeatherDate(pastDays[0].date).monthDay}
+                                    {pastDays.length > 1
+                                        ? ` – ${formatWeatherDate(pastDays[pastDays.length - 1].date).monthDay}`
+                                        : ''}
+                                    )
+                                </span>
+                            )}
+                        </span>
+                    </span>
+                    {showPastDays ? (
+                        <ChevronUp className="h-4 w-4 text-gray-500 shrink-0" />
+                    ) : (
+                        <ChevronDown className="h-4 w-4 text-gray-500 shrink-0" />
+                    )}
+                </button>
+            )}
+
             {/* Daily Weather Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-                {days.map((day, idx) => {
+                {visibleDays.map((day, idx) => {
+                    const dayKey = day.date.split('T')[0]
+                    const isToday = dayKey === todayStr
+                    const isPast = isLive && dayKey < todayStr
                     const { weekday, monthDay } = formatWeatherDate(day.date)
                     const { Icon, iconClass, cardBg } = getWeatherStyle(day.category)
                     const high = displayTemp(day.highF)
@@ -218,7 +272,9 @@ export default function TripWeatherSection({
                     return (
                         <div
                             key={`${day.date}-${day.legName}-${idx}`}
-                            className={`rounded-2xl border p-3.5 sm:p-4 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-3 ${cardBg}`}
+                            className={`rounded-2xl border p-3.5 sm:p-4 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-3 ${cardBg} ${
+                                isPast ? 'opacity-75' : isToday ? 'ring-2 ring-indigo-500/40' : ''
+                            }`}
                         >
                             {/* Top: Date & Location */}
                             <div className="flex items-start justify-between gap-1">
@@ -228,14 +284,22 @@ export default function TripWeatherSection({
                                     </p>
                                     <p className="text-sm font-bold text-gray-900">{monthDay}</p>
                                 </div>
-                                {day.source === 'historical' && (
+                                {isToday ? (
+                                    <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shrink-0">
+                                        Today
+                                    </span>
+                                ) : isPast ? (
+                                    <span className="rounded-full bg-gray-500/85 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shrink-0">
+                                        Past
+                                    </span>
+                                ) : day.source === 'historical' ? (
                                     <span
                                         title="Based on last year's weather for this date"
                                         className="rounded-full bg-white/80 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-indigo-600 border border-indigo-100 shrink-0"
                                     >
                                         Typical
                                     </span>
-                                )}
+                                ) : null}
                             </div>
 
                             {isMultiLeg && (

@@ -1056,7 +1056,7 @@ export default function TripLegItem({
 
                     {activeTab === 'weather' && (
                         <div className="animate-in fade-in duration-300 slide-in-from-bottom-2">
-                            <TripWeatherSection tripId={tripId} legIndex={legIndex} />
+                            <TripWeatherSection tripId={tripId} legIndex={legIndex} isLive={isLive} />
                         </div>
                     )}
 
