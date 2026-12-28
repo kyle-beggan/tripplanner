@@ -166,20 +166,20 @@ export default function FlightEstimateCard({ tripId, initialEstimate, hasHomeAir
 
     if (!estimate && !error) {
         return (
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 bg-indigo-50 rounded-full flex items-center justify-center">
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+                <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-10 w-10 shrink-0 bg-indigo-50 rounded-full flex items-center justify-center">
                             <Plane className="h-5 w-5 text-indigo-600" />
                         </div>
-                        <div>
-                            <h3 className="text-sm font-medium text-gray-900">Flight Estimates</h3>
-                            <p className="text-xs text-gray-500">Live prices from Amadeus</p>
+                        <div className="min-w-0">
+                            <h3 className="text-sm font-semibold text-gray-900">Flight Estimates</h3>
+                            <p className="text-xs text-gray-500 mt-0.5 leading-snug">Live prices from Amadeus</p>
                         </div>
                     </div>
                     <button
                         onClick={handleFetch}
-                        className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
+                        className="shrink-0 inline-flex items-center px-3.5 sm:px-4 py-2 border border-transparent text-xs sm:text-sm font-semibold rounded-xl shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors whitespace-nowrap"
                     >
                         Find Best Price
                     </button>

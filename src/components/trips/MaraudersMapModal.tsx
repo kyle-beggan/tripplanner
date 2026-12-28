@@ -201,8 +201,9 @@ export default function MaraudersMapModal({
     const [hasSwornOath, setHasSwornOath] = useState(false)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-    const [mapStyle, setMapStyle] = useState<'parchment' | 'standard'>('parchment')
+    const [mapStyle, setMapStyle] = useState<'parchment' | 'standard' | 'satellite'>('parchment')
     const [showLandmarks, setShowLandmarks] = useState(true)
+    const [showLayersMenu, setShowLayersMenu] = useState(false)
     const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
     const [dropPinMode, setDropPinMode] = useState(false)
     const [gpsUpdating, setGpsUpdating] = useState(false)
@@ -495,6 +496,7 @@ export default function MaraudersMapModal({
                 mapInstanceRef.current = map
 
                 clickListenerRef.current = map.addListener('click', (e: any) => {
+                    setShowLayersMenu(false)
                     if (!dropPinModeRef.current) {
                         setSelectedMemberId(null)
                         return
@@ -539,12 +541,25 @@ export default function MaraudersMapModal({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, googleMapsApiKey])
 
-    // Toggle parchment vs standard map style
+    // Toggle parchment vs standard vs satellite map style
     useEffect(() => {
         if (!mapInstanceRef.current) return
-        mapInstanceRef.current.setOptions({
-            styles: mapStyle === 'parchment' ? PARCHMENT_MAP_STYLES : [],
-        })
+        if (mapStyle === 'satellite') {
+            mapInstanceRef.current.setOptions({
+                mapTypeId: 'hybrid',
+                styles: [],
+            })
+        } else if (mapStyle === 'parchment') {
+            mapInstanceRef.current.setOptions({
+                mapTypeId: 'roadmap',
+                styles: PARCHMENT_MAP_STYLES,
+            })
+        } else {
+            mapInstanceRef.current.setOptions({
+                mapTypeId: 'roadmap',
+                styles: [],
+            })
+        }
     }, [mapStyle, mapReady])
 
     // Update cursor when in drop-pin mode
@@ -761,22 +776,47 @@ export default function MaraudersMapModal({
     }
 
     const handleFitAll = () => {
+        void triggerHaptic('light')
+        setShowLayersMenu(false)
+        setSelectedMemberId(null)
+
         const map = mapInstanceRef.current
         const gmaps = (window as any).google?.maps
         if (!map || !gmaps) return
-        const points = [
+
+        const points: Array<{ lat: number; lng: number }> = [
             ...locations.map((l) => ({ lat: l.lat, lng: l.lng })),
             ...(showLandmarks ? resolvedLandmarks.map((lm) => ({ lat: lm.lat, lng: lm.lng })) : []),
         ]
-        if (points.length === 0) return
-        if (points.length === 1) {
-            map.panTo(points[0])
-            map.setZoom(14)
+
+        if (points.length === 0) {
+            const fallback = destinationCenter || (resolvedLandmarks[0]
+                ? { lat: resolvedLandmarks[0].lat, lng: resolvedLandmarks[0].lng }
+                : null)
+            if (fallback) {
+                map.panTo(fallback)
+                map.setZoom(13)
+                toast.info(destinationContext ? `Centered on ${destinationContext}` : 'Map centered')
+            } else {
+                toast.info('No pins on the map yet — check in or drop a pin first!')
+            }
             return
         }
+
+        if (points.length === 1) {
+            map.panTo(points[0])
+            map.setZoom(15)
+            return
+        }
+
         const bounds = new gmaps.LatLngBounds()
         for (const pt of points) bounds.extend(pt)
         map.fitBounds(bounds, { top: 48, right: 48, bottom: 48, left: 48 })
+        gmaps.event.addListenerOnce(map, 'idle', () => {
+            if ((map.getZoom?.() || 0) > 16) {
+                map.setZoom(16)
+            }
+        })
     }
 
     if (!isOpen || typeof document === 'undefined') return null
@@ -862,7 +902,7 @@ export default function MaraudersMapModal({
                 </div>
 
                 {/* Opt-In Controls & Action Bar */}
-                <div className="px-3.5 sm:px-5 py-2.5 bg-[#fbf5e6] border-b border-[#e6d5b2] flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="relative z-30 px-3.5 sm:px-5 py-2.5 bg-[#fbf5e6] border-b border-[#e6d5b2] flex flex-wrap items-center justify-between gap-2 shrink-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                         {!myLocation ? (
                             <button
@@ -926,38 +966,92 @@ export default function MaraudersMapModal({
                         </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="relative flex items-center gap-1.5">
                         <button
                             type="button"
-                            onClick={() => setMapStyle((s) => (s === 'parchment' ? 'standard' : 'parchment'))}
-                            title="Switch map theme"
-                            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#6b4f33] border border-[#d8c39b] hover:bg-[#f6ebd0] transition-colors"
-                        >
-                            <Compass className="h-3.5 w-3.5" />
-                            <span>{mapStyle === 'parchment' ? 'Parchment' : 'Standard'}</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setShowLandmarks((v) => !v)}
-                            title="Toggle lodging & activity pins"
+                            onClick={() => {
+                                void triggerHaptic('light')
+                                setShowLayersMenu((v) => !v)
+                            }}
+                            title="Map layers & spots"
+                            aria-label="Map layers & spots"
+                            aria-expanded={showLayersMenu}
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition-colors ${
-                                showLandmarks
-                                    ? 'bg-[#efe1be] text-[#3a2714] border-[#cbb180]'
-                                    : 'bg-white text-[#7c6244] border-[#d8c39b]'
+                                showLayersMenu
+                                    ? 'bg-[#4b3621] text-[#fef9ec] border-[#4b3621]'
+                                    : 'bg-white text-[#6b4f33] border-[#d8c39b] hover:bg-[#f6ebd0]'
                             }`}
                         >
-                            <Layers className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Spots</span>
+                            <Layers className="h-3.5 w-3.5 shrink-0" />
+                            <span>Layers</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleFitAll}
-                            title="Fit everyone on map"
-                            aria-label="Fit everyone on map"
-                            className="p-1.5 rounded-lg bg-white text-[#6b4f33] border border-[#d8c39b] hover:bg-[#f6ebd0] transition-colors"
+                            title="Center map on squad & spots"
+                            aria-label="Center map"
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-white text-[#6b4f33] border border-[#d8c39b] hover:bg-[#f6ebd0] active:scale-95 transition-all"
                         >
-                            <Crosshair className="h-3.5 w-3.5" />
+                            <Crosshair className="h-3.5 w-3.5 shrink-0" />
+                            <span>Center</span>
                         </button>
+
+                        {showLayersMenu && (
+                            <div className="absolute right-0 top-full mt-2 z-30 w-56 rounded-2xl bg-[#fef9ec] border border-[#d8c39b] shadow-xl p-3 space-y-3">
+                                <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8b6b43] mb-1.5">
+                                        Map Style
+                                    </p>
+                                    <div className="grid grid-cols-3 gap-1">
+                                        {(['parchment', 'standard', 'satellite'] as const).map((styleOption) => (
+                                            <button
+                                                key={styleOption}
+                                                type="button"
+                                                onClick={() => {
+                                                    void triggerHaptic('light')
+                                                    setMapStyle(styleOption)
+                                                    setShowLayersMenu(false)
+                                                }}
+                                                className={`rounded-lg px-2 py-1.5 text-[11px] font-bold capitalize border transition-colors ${
+                                                    mapStyle === styleOption
+                                                        ? 'bg-[#4b3621] text-[#fef9ec] border-[#4b3621]'
+                                                        : 'bg-white text-[#6b4f33] border-[#d8c39b] hover:bg-[#f6ebd0]'
+                                                }`}
+                                            >
+                                                {styleOption}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="pt-2 border-t border-[#e6d5b2]">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            void triggerHaptic('light')
+                                            setShowLandmarks((v) => !v)
+                                        }}
+                                        className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-[#3a2714] bg-white border border-[#d8c39b] hover:bg-[#f6ebd0] transition-colors"
+                                    >
+                                        <span className="flex items-center gap-1.5">
+                                            <Compass className="h-3.5 w-3.5 text-[#7c6244]" />
+                                            Trip Spots ({resolvedLandmarks.length})
+                                        </span>
+                                        <span
+                                            className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                                                showLandmarks ? 'bg-emerald-600' : 'bg-gray-300'
+                                            }`}
+                                        >
+                                            <span
+                                                className={`h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                                                    showLandmarks ? 'translate-x-4' : 'translate-x-0'
+                                                }`}
+                                            />
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 

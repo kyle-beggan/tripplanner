@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { MapPin, Clock, ArrowRight, Camera, Navigation, ChevronRight, Footprints } from 'lucide-react'
 import type { MarauderLandmark } from '@/components/trips/MaraudersMapModal'
@@ -37,14 +37,6 @@ function formatTime12h(timeStr?: string | null): string {
     return `${displayHour}:${(mStr || '00').padStart(2, '0')} ${ampm}`
 }
 
-function getLocalTime12h(): string {
-    return new Date().toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-    })
-}
-
 export default function LiveTripStatus({
     currentActivity,
     nextActivity,
@@ -56,15 +48,7 @@ export default function LiveTripStatus({
     landmarks = [],
     googleMapsApiKey,
 }: LiveTripStatusProps) {
-    const [currentTimeLabel, setCurrentTimeLabel] = useState<string>('')
     const [mapOpen, setMapOpen] = useState(false)
-
-    useEffect(() => {
-        const update = () => setCurrentTimeLabel(getLocalTime12h())
-        update()
-        const timer = setInterval(update, 30_000)
-        return () => clearInterval(timer)
-    }, [])
 
     if (!currentActivity && !nextActivity && !canUseMaraudersMap) return null
 
@@ -91,28 +75,21 @@ export default function LiveTripStatus({
     return (
         <>
         <section className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl shadow-xl overflow-hidden text-white mb-8">
-            <div className="px-4 sm:px-6 py-3.5 bg-white/10 backdrop-blur-md flex items-center justify-between gap-2 border-b border-white/10">
+            <div className="px-4 sm:px-6 py-3.5 bg-white/10 backdrop-blur-md flex items-center justify-between gap-3 border-b border-white/10">
                 <div className="flex items-center gap-2 min-w-0">
                     <div className="w-2 h-2 bg-red-400 rounded-full animate-pulse shrink-0" />
-                    <span className="text-xs font-bold uppercase tracking-wider opacity-90 truncate">Live Trip Status</span>
+                    <span className="text-xs font-bold uppercase tracking-wider opacity-90 whitespace-nowrap">Live Trip Status</span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                    {canUseMaraudersMap && (
-                        <button
-                            type="button"
-                            onClick={() => setMapOpen(true)}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] text-[#4b3621] px-3 py-1 text-xs font-bold shadow-sm hover:bg-[#fde68a] active:scale-95 transition-all"
-                        >
-                            <Footprints className="w-3.5 h-3.5 shrink-0" />
-                            <span>Marauder&apos;s Map</span>
-                        </button>
-                    )}
-                    {currentTimeLabel && (
-                        <div className="text-xs bg-white/20 px-2.5 py-1 rounded-full font-semibold tabular-nums whitespace-nowrap">
-                            {currentTimeLabel}
-                        </div>
-                    )}
-                </div>
+                {canUseMaraudersMap && (
+                    <button
+                        type="button"
+                        onClick={() => setMapOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] text-[#4b3621] px-3 py-1 text-xs font-bold shadow-sm hover:bg-[#fde68a] active:scale-95 transition-all shrink-0 whitespace-nowrap"
+                    >
+                        <Footprints className="w-3.5 h-3.5 shrink-0" />
+                        <span>Marauder&apos;s Map</span>
+                    </button>
+                )}
             </div>
 
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8 relative">
