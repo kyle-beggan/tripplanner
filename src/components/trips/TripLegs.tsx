@@ -52,9 +52,10 @@ interface TripLegsProps {
     dataTimestamp?: number
     isUserGoing: boolean
     googleMapsApiKey?: string
+    isLive?: boolean
 }
 
-export default function TripLegs({ legs, tripId, isEditable, canManageBooking, activityMap, userId, participants, dataTimestamp, isUserGoing, googleMapsApiKey }: TripLegsProps) {
+export default function TripLegs({ legs, tripId, isEditable, canManageBooking, activityMap, userId, participants, dataTimestamp, isUserGoing, googleMapsApiKey, isLive }: TripLegsProps) {
     if (legs.length === 0) {
         return <p className="text-gray-500 italic">No locations added to this trip yet.</p>
     }
@@ -76,6 +77,7 @@ export default function TripLegs({ legs, tripId, isEditable, canManageBooking, a
                     dataTimestamp={dataTimestamp}
                     isUserGoing={isUserGoing}
                     googleMapsApiKey={googleMapsApiKey}
+                    isLive={isLive}
                 />
             ))}
         </div>

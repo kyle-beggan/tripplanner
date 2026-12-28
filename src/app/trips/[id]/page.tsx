@@ -236,11 +236,9 @@ export default async function TripDetailsPage({ params }: PageProps) {
 
     let isLive = false
     if (trip.start_date && trip.end_date) {
-        const tripStart = new Date(trip.start_date)
-        const tripEnd = new Date(trip.end_date)
-        tripStart.setHours(0, 0, 0, 0)
-        tripEnd.setHours(23, 59, 59, 999)
-        isLive = now >= tripStart && now <= tripEnd
+        const startDay = String(trip.start_date).split('T')[0]
+        const endDay = String(trip.end_date).split('T')[0]
+        isLive = todayStr >= startDay && todayStr <= endDay
     }
 
     // Single pass over legs for lodging cost, activity costs/counts, photos, and live status
@@ -542,6 +540,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                         participants={participants}
                         isUserGoing={isUserGoing}
                         googleMapsApiKey={googleMapsApiKey}
+                        isLive={isLive}
                     />
                 </section>
 

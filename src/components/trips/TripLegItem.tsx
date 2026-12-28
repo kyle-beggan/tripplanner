@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink, CloudSun } from 'lucide-react'
+import { Calendar, Clock, BedDouble, Plus, MapPin, List, Home, Pencil, Copy, MessageSquare, Check, X, Loader2, Lock, Globe, ExternalLink, CloudSun, History, ChevronDown, ChevronUp } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO, isAfter } from 'date-fns'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
@@ -77,6 +77,7 @@ interface TripLegItemProps {
     dataTimestamp?: number
     isUserGoing: boolean
     googleMapsApiKey?: string
+    isLive?: boolean
 }
 
 import { toggleActivityParticipation, removeActivityFromLegSchedule } from '@/app/trips/actions'
@@ -93,12 +94,14 @@ export default function TripLegItem({
     participants,
     dataTimestamp,
     isUserGoing,
-    googleMapsApiKey
+    googleMapsApiKey,
+    isLive = false
 }: TripLegItemProps) {
     const router = useRouter()
     const [loadingActivity, setLoadingActivity] = useState<{ dayIdx: number, actIdx: number } | null>(null)
     const [activeTab, setActiveTab] = useState<'schedule' | 'lodging' | 'weather'>('schedule')
     const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list')
+    const [showPastDays, setShowPastDays] = useState(false)
     const [searchModalOpen, setSearchModalOpen] = useState(false)
     const [activitySearchOpen, setActivitySearchOpen] = useState(false)
     const [modalInitialDate, setModalInitialDate] = useState<string | null>(null)
@@ -215,6 +218,26 @@ export default function TripLegItem({
             return leg.schedule || []
         }
     }, [leg.start_date, leg.end_date, leg.schedule])
+
+    const indexedSchedule = useMemo(
+        () =>
+            fullSchedule.map((day, dIdx) => ({
+                day,
+                dIdx,
+                dateKey: day.date.split('T')[0],
+            })),
+        [fullSchedule]
+    )
+
+    const pastDays = useMemo(
+        () => (isLive ? indexedSchedule.filter((entry) => entry.dateKey < todayStr) : []),
+        [isLive, indexedSchedule, todayStr]
+    )
+
+    const visibleDays = useMemo(() => {
+        if (!isLive || pastDays.length === 0) return indexedSchedule
+        return showPastDays ? indexedSchedule : indexedSchedule.filter((entry) => entry.dateKey >= todayStr)
+    }, [isLive, pastDays.length, showPastDays, indexedSchedule, todayStr])
 
     const formatDate = (dateString: string | null | undefined, formatStr: string = 'MMM d, yyyy') => {
         if (!dateString) return ''
@@ -433,23 +456,69 @@ export default function TripLegItem({
                                     />
                                 ) : (
                                     fullSchedule.length > 0 ? (
-                                        fullSchedule.map((day, dIdx) => {
-                                            const isToday = day.date.split('T')[0] === todayStr
-                                            return (
-                                                <div key={dIdx} id={`day-${day.date.split('T')[0]}`} className="space-y-4">
-                                                    <div className="flex items-center">
-                                                        <h4 className={`w-full flex items-center justify-between text-sm sm:text-base font-bold text-white uppercase tracking-wider px-4 py-2 rounded-full shadow-sm ${isToday ? 'bg-gradient-to-r from-indigo-600 to-violet-600 ring-4 ring-indigo-50' : 'bg-indigo-600'}`}>
-                                                            <div className="flex items-center gap-2">
-                                                                <Clock className="h-4 w-4" />
-                                                                {formatDate(day.date, 'EEEE, MMM d')}
-                                                            </div>
-                                                            {isToday && (
-                                                                <span className="bg-white text-indigo-600 px-2 py-0.5 rounded-full text-[11px] animate-pulse">
-                                                                    Today
-                                                                </span>
-                                                            )}
-                                                        </h4>
-                                                    </div>
+                                        <>
+                                            {isLive && pastDays.length > 0 && (
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowPastDays((prev) => !prev)}
+                                                        className="w-full inline-flex items-center justify-between gap-2 rounded-xl border border-gray-200/90 bg-gray-50 hover:bg-gray-100/80 px-4 py-2.5 text-xs sm:text-sm font-semibold text-gray-700 transition-colors"
+                                                    >
+                                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                                            <History className="h-4 w-4 text-gray-500 shrink-0" />
+                                                            <span className="truncate">
+                                                                {showPastDays
+                                                                    ? `Hide ${pastDays.length} past ${pastDays.length === 1 ? 'day' : 'days'}`
+                                                                    : `Show ${pastDays.length} past ${pastDays.length === 1 ? 'day' : 'days'}`}
+                                                                {!showPastDays && pastDays.length > 0 && (
+                                                                    <span className="text-gray-400 font-normal ml-1.5">
+                                                                        ({formatDate(pastDays[0].day.date, 'MMM d')}
+                                                                        {pastDays.length > 1
+                                                                            ? ` – ${formatDate(pastDays[pastDays.length - 1].day.date, 'MMM d')}`
+                                                                            : ''}
+                                                                        )
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                        </span>
+                                                        {showPastDays ? (
+                                                            <ChevronUp className="h-4 w-4 text-gray-500 shrink-0" />
+                                                        ) : (
+                                                            <ChevronDown className="h-4 w-4 text-gray-500 shrink-0" />
+                                                        )}
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            {visibleDays.map(({ day, dIdx, dateKey }) => {
+                                                const isToday = dateKey === todayStr
+                                                const isPast = isLive && dateKey < todayStr
+                                                return (
+                                                    <div key={dIdx} id={`day-${dateKey}`} className={`space-y-4 ${isPast ? 'opacity-85' : ''}`}>
+                                                        <div className="flex items-center">
+                                                            <h4 className={`w-full flex items-center justify-between text-sm sm:text-base font-bold text-white uppercase tracking-wider px-4 py-2 rounded-full shadow-sm ${
+                                                                isToday
+                                                                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 ring-4 ring-indigo-50'
+                                                                    : isPast
+                                                                        ? 'bg-gray-500'
+                                                                        : 'bg-indigo-600'
+                                                            }`}>
+                                                                <div className="flex items-center gap-2">
+                                                                    <Clock className="h-4 w-4" />
+                                                                    {formatDate(day.date, 'EEEE, MMM d')}
+                                                                </div>
+                                                                {isToday && (
+                                                                    <span className="bg-white text-indigo-600 px-2 py-0.5 rounded-full text-[11px] animate-pulse">
+                                                                        Today
+                                                                    </span>
+                                                                )}
+                                                                {isPast && (
+                                                                    <span className="bg-white/20 text-white px-2 py-0.5 rounded-full text-[11px]">
+                                                                        Past
+                                                                    </span>
+                                                                )}
+                                                            </h4>
+                                                        </div>
 
                                                     {day.activities.length === 0 ? (
                                                         <div className="text-center py-8 border-2 border-dashed border-gray-100 rounded-xl bg-gray-50/30">
@@ -812,10 +881,11 @@ export default function TripLegItem({
                                                         </div>
                                             )
                                         }
-                                            </div>
-                        )
-                        })
-                        ) : (
+                                                </div>
+                                            )
+                                            })}
+                                        </>
+                                    ) : (
                         <div className="flex flex-col items-center justify-center py-12 text-center text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-200">
                             <List className="h-8 w-8 text-gray-300 mb-2" />
                             <p className="text-sm font-medium">Your itinerary is empty.</p>
