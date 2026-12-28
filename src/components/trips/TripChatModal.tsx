@@ -20,6 +20,7 @@ import { format, isToday, isYesterday } from 'date-fns'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
 import { triggerHaptic } from '@/lib/native'
+import ConfirmationModal from '@/components/ui/ConfirmationModal'
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'] as const
 
@@ -96,11 +97,18 @@ export default function TripChatModal({
     const [openMenuId, setOpenMenuId] = useState<string | null>(null)
     const [openReactionPickerId, setOpenReactionPickerId] = useState<string | null>(null)
     const [showBlockedPanel, setShowBlockedPanel] = useState(false)
+    const [messageToDelete, setMessageToDelete] = useState<ChatMessage | null>(null)
+    const [deletingMessage, setDeletingMessage] = useState(false)
 
     const dialogRef = useRef<HTMLDivElement>(null)
     const scrollContainerRef = useRef<HTMLDivElement>(null)
     const bottomRef = useRef<HTMLDivElement>(null)
     const prevCountRef = useRef<number>(0)
+    const isConfirmOpenRef = useRef<boolean>(false)
+
+    useEffect(() => {
+        isConfirmOpenRef.current = Boolean(messageToDelete)
+    }, [messageToDelete])
 
     // Lock background page scroll & interaction while the chat dialog is open
     useEffect(() => {
@@ -123,7 +131,7 @@ export default function TripChatModal({
         dialogRef.current?.focus()
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !isConfirmOpenRef.current) {
                 onClose()
             }
         }
@@ -329,20 +337,31 @@ export default function TripChatModal({
         }
     }
 
-    const handleDeleteMessage = async (messageId: string) => {
+    const handleRequestDeleteMessage = (msg: ChatMessage) => {
         setOpenMenuId(null)
+        setMessageToDelete(msg)
+    }
+
+    const handleConfirmDeleteMessage = async () => {
+        if (!messageToDelete || deletingMessage) return
+        const targetId = messageToDelete.id
+        setDeletingMessage(true)
         try {
-            const res = await fetch(`/api/trips/${tripId}/chat?messageId=${encodeURIComponent(messageId)}`, {
+            const res = await fetch(`/api/trips/${tripId}/chat?messageId=${encodeURIComponent(targetId)}`, {
                 method: 'DELETE',
             })
             if (!res.ok) {
                 const data = await res.json().catch(() => ({}))
                 throw new Error(data.error || 'Could not delete message')
             }
-            setMessages((prev) => prev.filter((m) => m.id !== messageId))
+            setMessages((prev) => prev.filter((m) => m.id !== targetId))
+            setMessageToDelete(null)
+            void triggerHaptic('success')
             toast.success('Message deleted')
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : 'Could not delete message')
+        } finally {
+            setDeletingMessage(false)
         }
     }
 
@@ -668,7 +687,7 @@ export default function TripChatModal({
                                                                     {canDelete && (
                                                                         <button
                                                                             type="button"
-                                                                            onClick={() => void handleDeleteMessage(msg.id)}
+                                                                            onClick={() => handleRequestDeleteMessage(msg)}
                                                                             className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
                                                                         >
                                                                             <Trash2 className="h-3.5 w-3.5" />
@@ -787,6 +806,23 @@ export default function TripChatModal({
                     )}
                 </div>
             </div>
+
+            <ConfirmationModal
+                isOpen={!!messageToDelete}
+                onClose={() => {
+                    if (!deletingMessage) setMessageToDelete(null)
+                }}
+                onConfirm={() => void handleConfirmDeleteMessage()}
+                title="Delete Message"
+                message={
+                    messageToDelete
+                        ? `Are you sure you want to delete this message? "${messageToDelete.content.length > 90 ? `${messageToDelete.content.slice(0, 87)}...` : messageToDelete.content}" This cannot be undone.`
+                        : 'Are you sure you want to delete this message? This cannot be undone.'
+                }
+                confirmLabel="Delete Message"
+                isDestructive={true}
+                isLoading={deletingMessage}
+            />
         </div>,
         document.body
     )

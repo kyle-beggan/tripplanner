@@ -39,6 +39,7 @@ import {
 } from '@/app/trips/actions'
 import { triggerHaptic } from '@/lib/native'
 import { compressImageFile, getDirectionsUrl, shareContent } from '@/lib/mobile-utils'
+import ConfirmationModal from '@/components/ui/ConfirmationModal'
 
 interface Participant {
     user_id: string
@@ -114,9 +115,15 @@ export default function ActivityDetailsModal({
     const [comments, setComments] = useState<ActivityComment[]>(activity.comments || [])
     const [draft, setDraft] = useState('')
     const [sendingComment, setSendingComment] = useState(false)
+    const [commentToDelete, setCommentToDelete] = useState<ActivityComment | null>(null)
     const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const chatBottomRef = useRef<HTMLDivElement>(null)
+    const isConfirmOpenRef = useRef<boolean>(false)
+
+    useEffect(() => {
+        isConfirmOpenRef.current = Boolean(commentToDelete)
+    }, [commentToDelete])
 
     useEffect(() => {
         setComments(activity.comments || [])
@@ -146,7 +153,7 @@ export default function ActivityDetailsModal({
         }
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !isConfirmOpenRef.current) {
                 onClose()
             }
         }
@@ -312,8 +319,9 @@ export default function ActivityDetailsModal({
         }
     }
 
-    const handleDeleteComment = async (commentId: string) => {
-        if (deletingCommentId) return
+    const handleConfirmDeleteComment = async () => {
+        if (!commentToDelete || deletingCommentId) return
+        const commentId = commentToDelete.id
         void triggerHaptic('light')
         setDeletingCommentId(commentId)
         try {
@@ -323,7 +331,9 @@ export default function ActivityDetailsModal({
                 return
             }
             setComments((prev) => prev.filter((c) => c.id !== commentId))
+            setCommentToDelete(null)
             void triggerHaptic('success')
+            toast.success('Comment deleted')
             router.refresh()
         } catch {
             toast.error('Failed to delete comment')
@@ -748,7 +758,7 @@ export default function ActivityDetailsModal({
                                                         {canDelete && isMine && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => void handleDeleteComment(comment.id)}
+                                                                onClick={() => setCommentToDelete(comment)}
                                                                 disabled={deletingCommentId === comment.id}
                                                                 aria-label="Delete comment"
                                                                 title="Delete comment"
@@ -775,7 +785,7 @@ export default function ActivityDetailsModal({
                                                         {canDelete && !isMine && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => void handleDeleteComment(comment.id)}
+                                                                onClick={() => setCommentToDelete(comment)}
                                                                 disabled={deletingCommentId === comment.id}
                                                                 aria-label="Delete comment"
                                                                 title="Delete comment"
@@ -999,6 +1009,23 @@ export default function ActivityDetailsModal({
                     </div>
                 )}
             </div>
+
+            <ConfirmationModal
+                isOpen={!!commentToDelete}
+                onClose={() => {
+                    if (!deletingCommentId) setCommentToDelete(null)
+                }}
+                onConfirm={() => void handleConfirmDeleteComment()}
+                title="Delete Comment"
+                message={
+                    commentToDelete
+                        ? `Are you sure you want to delete this comment? "${commentToDelete.content.length > 90 ? `${commentToDelete.content.slice(0, 87)}...` : commentToDelete.content}" This cannot be undone.`
+                        : 'Are you sure you want to delete this comment? This cannot be undone.'
+                }
+                confirmLabel="Delete Comment"
+                isDestructive={true}
+                isLoading={Boolean(deletingCommentId)}
+            />
         </div>,
         document.body
     )
