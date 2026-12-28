@@ -1,7 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { MapPin, Clock, ArrowRight, Camera, Navigation, ChevronRight } from 'lucide-react'
+import dynamic from 'next/dynamic'
+import { MapPin, Clock, ArrowRight, Camera, Navigation, ChevronRight, Footprints } from 'lucide-react'
+import type { MarauderLandmark } from '@/components/trips/MaraudersMapModal'
+
+const MaraudersMapModal = dynamic(() => import('@/components/trips/MaraudersMapModal'), { ssr: false })
 
 interface Activity {
     time: string
@@ -15,6 +19,12 @@ interface LiveTripStatusProps {
     currentActivity: Activity | null
     nextActivity: Activity | null
     tripId: string
+    tripName?: string
+    destinationContext?: string
+    currentUserId?: string
+    canUseMaraudersMap?: boolean
+    landmarks?: MarauderLandmark[]
+    googleMapsApiKey?: string
 }
 
 function formatTime12h(timeStr?: string | null): string {
@@ -39,8 +49,15 @@ export default function LiveTripStatus({
     currentActivity,
     nextActivity,
     tripId,
+    tripName = 'Your Trip',
+    destinationContext,
+    currentUserId,
+    canUseMaraudersMap = false,
+    landmarks = [],
+    googleMapsApiKey,
 }: LiveTripStatusProps) {
     const [currentTimeLabel, setCurrentTimeLabel] = useState<string>('')
+    const [mapOpen, setMapOpen] = useState(false)
 
     useEffect(() => {
         const update = () => setCurrentTimeLabel(getLocalTime12h())
@@ -49,7 +66,7 @@ export default function LiveTripStatus({
         return () => clearInterval(timer)
     }, [])
 
-    if (!currentActivity && !nextActivity) return null
+    if (!currentActivity && !nextActivity && !canUseMaraudersMap) return null
 
     const handleNavigate = (location: string) => {
         const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
@@ -72,17 +89,30 @@ export default function LiveTripStatus({
     }
 
     return (
+        <>
         <section className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl shadow-xl overflow-hidden text-white mb-8">
-            <div className="px-6 py-4 bg-white/10 backdrop-blur-md flex items-center justify-between border-b border-white/10">
-                <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-red-400 rounded-full animate-pulse" />
-                    <span className="text-xs font-bold uppercase tracking-wider opacity-90">Live Trip Status</span>
+            <div className="px-4 sm:px-6 py-3.5 bg-white/10 backdrop-blur-md flex items-center justify-between gap-2 border-b border-white/10">
+                <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-2 h-2 bg-red-400 rounded-full animate-pulse shrink-0" />
+                    <span className="text-xs font-bold uppercase tracking-wider opacity-90 truncate">Live Trip Status</span>
                 </div>
-                {currentTimeLabel && (
-                    <div className="text-xs bg-white/20 px-2.5 py-1 rounded-full font-semibold tabular-nums">
-                        {currentTimeLabel}
-                    </div>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                    {canUseMaraudersMap && (
+                        <button
+                            type="button"
+                            onClick={() => setMapOpen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] text-[#4b3621] px-3 py-1 text-xs font-bold shadow-sm hover:bg-[#fde68a] active:scale-95 transition-all"
+                        >
+                            <Footprints className="w-3.5 h-3.5 shrink-0" />
+                            <span>Marauder&apos;s Map</span>
+                        </button>
+                    )}
+                    {currentTimeLabel && (
+                        <div className="text-xs bg-white/20 px-2.5 py-1 rounded-full font-semibold tabular-nums whitespace-nowrap">
+                            {currentTimeLabel}
+                        </div>
+                    )}
+                </div>
             </div>
 
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8 relative">
@@ -181,5 +211,19 @@ export default function LiveTripStatus({
                 </div>
             </div>
         </section>
+
+        {mapOpen && canUseMaraudersMap && (
+            <MaraudersMapModal
+                isOpen={mapOpen}
+                onClose={() => setMapOpen(false)}
+                tripId={tripId}
+                tripName={tripName}
+                destinationContext={destinationContext}
+                currentUserId={currentUserId}
+                landmarks={landmarks}
+                googleMapsApiKey={googleMapsApiKey}
+            />
+        )}
+        </>
     )
 }

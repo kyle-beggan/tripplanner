@@ -22,7 +22,8 @@ import {
     Lock,
     Globe,
     User,
-    Send
+    Send,
+    SmilePlus
 } from 'lucide-react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { useRouter } from 'next/navigation'
@@ -34,9 +35,12 @@ import {
     addActivityPhotos,
     deleteActivityComment,
     removeActivityPhoto,
+    toggleActivityCommentReaction,
     toggleActivityParticipation,
     type ActivityComment,
 } from '@/app/trips/actions'
+
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'] as const
 import { triggerHaptic } from '@/lib/native'
 import { compressImageFile, getDirectionsUrl, shareContent } from '@/lib/mobile-utils'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
@@ -118,6 +122,7 @@ export default function ActivityDetailsModal({
     const [sendingComment, setSendingComment] = useState(false)
     const [commentToDelete, setCommentToDelete] = useState<ActivityComment | null>(null)
     const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
+    const [openReactionPickerId, setOpenReactionPickerId] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const chatBottomRef = useRef<HTMLDivElement>(null)
     const isConfirmOpenRef = useRef<boolean>(false)
@@ -146,9 +151,14 @@ export default function ActivityDetailsModal({
                 onClose()
             }
         }
+        const handleWindowClick = () => {
+            setOpenReactionPickerId(null)
+        }
         document.addEventListener('keydown', handleKeyDown)
+        window.addEventListener('click', handleWindowClick)
         return () => {
             document.removeEventListener('keydown', handleKeyDown)
+            window.removeEventListener('click', handleWindowClick)
         }
     }, [isOpen, onClose])
 
@@ -321,6 +331,59 @@ export default function ActivityDetailsModal({
             toast.error('Failed to delete comment')
         } finally {
             setDeletingCommentId(null)
+        }
+    }
+
+    const handleToggleReaction = async (commentId: string, emoji: string) => {
+        if (!userId || !canComment) return
+        setOpenReactionPickerId(null)
+        void triggerHaptic('light')
+
+        const previousComments = comments
+
+        setComments((prev) =>
+            prev.map((c) => {
+                if (c.id !== commentId) return c
+                const nextReactions: Record<string, string[]> = { ...(c.reactions || {}) }
+                const users = Array.isArray(nextReactions[emoji]) ? [...nextReactions[emoji]] : []
+                const idx = users.indexOf(userId)
+                if (idx >= 0) {
+                    users.splice(idx, 1)
+                } else {
+                    users.push(userId)
+                }
+                if (users.length > 0) {
+                    nextReactions[emoji] = users
+                } else {
+                    delete nextReactions[emoji]
+                }
+                return { ...c, reactions: nextReactions }
+            })
+        )
+
+        try {
+            const res = await toggleActivityCommentReaction(
+                tripId,
+                legIndex,
+                date,
+                activityIndex,
+                commentId,
+                emoji
+            )
+            if (!res.success) {
+                setComments(previousComments)
+                toast.error(res.message || 'Failed to update reaction')
+                return
+            }
+            if (res.reactions) {
+                setComments((prev) =>
+                    prev.map((c) => (c.id === commentId ? { ...c, reactions: res.reactions } : c))
+                )
+            }
+            router.refresh()
+        } catch {
+            setComments(previousComments)
+            toast.error('Failed to update reaction')
         }
     }
 
@@ -736,7 +799,35 @@ export default function ActivityDetailsModal({
                                                     </div>
                                                 )}
 
-                                                <div className={`min-w-0 max-w-[82%] flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                                                <div className={`relative min-w-0 max-w-[82%] flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                                                    {openReactionPickerId === comment.id && (
+                                                        <div
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            className={`absolute bottom-full mb-1.5 ${
+                                                                isMine ? 'right-0' : 'left-0'
+                                                            } z-30 flex items-center gap-1 rounded-full bg-white px-2 py-1 shadow-xl ring-1 ring-black/10 border border-gray-100 animate-in fade-in zoom-in-95 duration-150`}
+                                                        >
+                                                            {QUICK_REACTIONS.map((emoji) => {
+                                                                const active = Boolean(
+                                                                    userId && comment.reactions?.[emoji]?.includes(userId)
+                                                                )
+                                                                return (
+                                                                    <button
+                                                                        key={emoji}
+                                                                        type="button"
+                                                                        onClick={() => void handleToggleReaction(comment.id, emoji)}
+                                                                        className={`flex h-8 w-8 items-center justify-center rounded-full text-lg transition-transform hover:scale-125 active:scale-95 ${
+                                                                            active ? 'bg-indigo-100' : 'hover:bg-gray-100'
+                                                                        }`}
+                                                                        aria-label={`React with ${emoji}`}
+                                                                    >
+                                                                        {emoji}
+                                                                    </button>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    )}
+
                                                     <div className={`flex items-center gap-1.5 mb-1 px-0.5 ${isMine ? 'flex-row-reverse' : ''}`}>
                                                         <span className="text-xs font-bold text-gray-800 truncate">
                                                             {isMine ? 'You' : displayName}
@@ -751,24 +842,7 @@ export default function ActivityDetailsModal({
                                                         </span>
                                                     </div>
 
-                                                    <div className="flex items-center gap-1.5">
-                                                        {canDelete && isMine && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setCommentToDelete(comment)}
-                                                                disabled={deletingCommentId === comment.id}
-                                                                aria-label="Delete comment"
-                                                                title="Delete comment"
-                                                                className="p-1 text-gray-300 hover:text-red-500 rounded-full transition-colors sm:opacity-0 sm:group-hover:opacity-100"
-                                                            >
-                                                                {deletingCommentId === comment.id ? (
-                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                                )}
-                                                            </button>
-                                                        )}
-
+                                                    <div className={`flex items-center gap-1 ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
                                                         <div
                                                             className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-xs ${
                                                                 isMine
@@ -779,23 +853,80 @@ export default function ActivityDetailsModal({
                                                             {comment.content}
                                                         </div>
 
-                                                        {canDelete && !isMine && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setCommentToDelete(comment)}
-                                                                disabled={deletingCommentId === comment.id}
-                                                                aria-label="Delete comment"
-                                                                title="Delete comment"
-                                                                className="p-1 text-gray-300 hover:text-red-500 rounded-full transition-colors sm:opacity-0 sm:group-hover:opacity-100"
-                                                            >
-                                                                {deletingCommentId === comment.id ? (
-                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                                )}
-                                                            </button>
-                                                        )}
+                                                        <div className="flex items-center gap-0.5 shrink-0">
+                                                            {canComment && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation()
+                                                                        setOpenReactionPickerId(
+                                                                            openReactionPickerId === comment.id ? null : comment.id
+                                                                        )
+                                                                    }}
+                                                                    aria-label="Add reaction"
+                                                                    title="Add reaction"
+                                                                    className="p-1 text-gray-400 hover:text-indigo-600 rounded-full hover:bg-gray-200/60 transition-colors"
+                                                                >
+                                                                    <SmilePlus className="w-4 h-4" />
+                                                                </button>
+                                                            )}
+
+                                                            {canDelete && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setCommentToDelete(comment)}
+                                                                    disabled={deletingCommentId === comment.id}
+                                                                    aria-label="Delete comment"
+                                                                    title="Delete comment"
+                                                                    className="p-1 text-gray-300 hover:text-red-500 rounded-full transition-colors sm:opacity-0 sm:group-hover:opacity-100"
+                                                                >
+                                                                    {deletingCommentId === comment.id ? (
+                                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                    ) : (
+                                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                                    )}
+                                                                </button>
+                                                            )}
+                                                        </div>
                                                     </div>
+
+                                                    {comment.reactions && Object.keys(comment.reactions).length > 0 && (
+                                                        <div className={`mt-1 flex flex-wrap items-center gap-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                                                            {Object.entries(comment.reactions)
+                                                                .filter(([, uids]) => Array.isArray(uids) && uids.length > 0)
+                                                                .map(([emoji, uids]) => {
+                                                                    const reactedByMe = Boolean(userId && uids.includes(userId))
+                                                                    const reactorNames = uids
+                                                                        .map((uid) => {
+                                                                            const p = participantById.get(uid)
+                                                                            return (
+                                                                                p?.profile?.full_name ||
+                                                                                p?.profile?.first_name ||
+                                                                                p?.profile?.username ||
+                                                                                'Someone'
+                                                                            )
+                                                                        })
+                                                                        .join(', ')
+                                                                    return (
+                                                                        <button
+                                                                            key={emoji}
+                                                                            type="button"
+                                                                            onClick={() => void handleToggleReaction(comment.id, emoji)}
+                                                                            disabled={!canComment}
+                                                                            title={reactorNames}
+                                                                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold transition-all active:scale-95 border ${
+                                                                                reactedByMe
+                                                                                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 shadow-2xs'
+                                                                                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                                                                            }`}
+                                                                        >
+                                                                            <span className="text-sm leading-none">{emoji}</span>
+                                                                            <span className="text-[11px] tabular-nums">{uids.length}</span>
+                                                                        </button>
+                                                                    )
+                                                                })}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         )

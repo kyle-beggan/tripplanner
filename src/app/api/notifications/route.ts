@@ -80,3 +80,57 @@ export async function PATCH(request: Request) {
         unreadCount: unreadCount || 0,
     })
 }
+
+export async function DELETE(request: Request) {
+    const supabase = await createClient()
+    const {
+        data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const body = (await request.json().catch(() => ({}))) as {
+        id?: string
+        clearRead?: boolean
+    }
+
+    if (body.clearRead) {
+        const { error } = await supabase
+            .from('notifications')
+            .delete()
+            .eq('user_id', user.id)
+            .not('read_at', 'is', null)
+
+        if (error) {
+            console.error('[DELETE /api/notifications] Clear read error:', error)
+            return NextResponse.json({ error: 'Failed to clear read notifications' }, { status: 500 })
+        }
+    } else if (body.id) {
+        const { error } = await supabase
+            .from('notifications')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('id', body.id)
+            .not('read_at', 'is', null)
+
+        if (error) {
+            console.error('[DELETE /api/notifications] Delete error:', error)
+            return NextResponse.json({ error: 'Failed to clear notification' }, { status: 500 })
+        }
+    } else {
+        return NextResponse.json({ error: 'Specify id or clearRead' }, { status: 400 })
+    }
+
+    const { count: unreadCount } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .is('read_at', null)
+
+    return NextResponse.json({
+        success: true,
+        unreadCount: unreadCount || 0,
+    })
+}

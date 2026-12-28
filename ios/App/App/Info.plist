@@ -52,6 +52,8 @@
 	<string>LFG Places accesses your photo library so you can upload trip activity photos and profile avatars.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>LFG Places saves trip photos to your photo library when you download them.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>LFG Places uses your location while the app is open when you choose to share your pin on your trip's Marauder's Map.</string>
 	<key>GIDClientID</key>
 	<string>922313092318-76cloh7mk7u14q6o2of2ng01052ovvvg.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>

@@ -47,10 +47,10 @@ export default function BottomTabBar({ isAdmin }: BottomTabBarProps) {
         <nav
             data-bottom-tab-bar
             aria-label="Primary mobile navigation"
-            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) * 0.4)' }}
             className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-t border-gray-200/80 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         >
-            <div className="flex items-center justify-around px-2 py-[5px] gap-1">
+            <div className="flex items-center justify-around px-2 pt-[4px] pb-[3px] gap-1">
                 {tabs.map((tab) => {
                     const Icon = tab.icon
                     return (
@@ -59,7 +59,7 @@ export default function BottomTabBar({ isAdmin }: BottomTabBarProps) {
                             href={tab.href}
                             aria-current={tab.isActive ? 'page' : undefined}
                             onClick={() => void triggerHaptic('medium')}
-                            className={`relative flex flex-1 min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-1.5 transition-all active:scale-95 ${
+                            className={`relative flex flex-1 min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 pt-1 pb-0.5 transition-all active:scale-95 ${
                                 tab.isActive
                                     ? 'text-indigo-600'
                                     : 'text-gray-500 hover:text-gray-800 active:bg-gray-100/80'

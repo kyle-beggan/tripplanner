@@ -333,6 +333,58 @@ export default async function TripDetailsPage({ params }: PageProps) {
             : ''
     const hasHeaderImage = Boolean(headerImageUrl)
 
+    // Collect lodging + today's activities as landmarks for Marauder's Map during live trips
+    const marauderLandmarks: Array<{
+        id: string
+        name: string
+        address?: string
+        locationContext?: string
+        kind: 'lodging' | 'activity'
+        time?: string
+        lat?: number
+        lng?: number
+        googleMapsUri?: string
+    }> = []
+
+    if (isLive) {
+        legs.forEach((leg, lIdx) => {
+            const bookedFirst = [...(leg.lodging || [])].sort(
+                (a, b) => Number(Boolean(b.booked)) - Number(Boolean(a.booked))
+            )
+            for (const l of bookedFirst) {
+                marauderLandmarks.push({
+                    id: `lodging-${lIdx}-${l.id}`,
+                    name: l.name,
+                    address: l.address,
+                    locationContext: leg.name,
+                    kind: 'lodging',
+                    lat: l.lat,
+                    lng: l.lng,
+                    googleMapsUri: l.google_maps_uri,
+                })
+            }
+            const todaySchedule = (leg.schedule || []).find(
+                (d) => d.date.split('T')[0] === todayStr
+            )
+            if (todaySchedule?.activities) {
+                todaySchedule.activities.forEach((act, aIdx) => {
+                    if (act.location_name) {
+                        marauderLandmarks.push({
+                            id: `act-${lIdx}-${aIdx}`,
+                            name: act.description,
+                            address: act.location_name,
+                            locationContext: leg.name,
+                            kind: 'activity',
+                            time: act.time,
+                        })
+                    }
+                })
+            }
+        })
+    }
+
+    const destinationContext = legs[0]?.name || undefined
+
     return (
         <div className="min-h-full pb-12">
             {profile?.status === 'approved' && !profile?.has_seen_trip_walkthrough && (
@@ -413,7 +465,7 @@ export default async function TripDetailsPage({ params }: PageProps) {
                             </div>
                             <TripHeaderGoingButton totalConfirmed={totalConfirmed} />
                         </div>
-                        <div className={`mt-4 grid ${isOwner ? 'grid-cols-4' : 'grid-cols-3'} sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto md:mt-0`}>
+                        <div className={`mt-4 grid ${isOwner ? 'grid-cols-3' : 'grid-cols-2'} sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto md:mt-0`}>
                             <TripRSVPButton
                                 trip={rsvpTrip}
                                 initialData={userParticipation}
@@ -474,6 +526,12 @@ export default async function TripDetailsPage({ params }: PageProps) {
                         currentActivity={currentActivity}
                         nextActivity={nextActivity}
                         tripId={trip.id}
+                        tripName={trip.name}
+                        destinationContext={destinationContext}
+                        currentUserId={user?.id}
+                        canUseMaraudersMap={Boolean(user && (isUserGoing || isEditable))}
+                        landmarks={marauderLandmarks}
+                        googleMapsApiKey={googleMapsApiKey}
                     />
                 )}
                 {/* Details & Cost Summary Grid */}

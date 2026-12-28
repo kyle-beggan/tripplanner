@@ -17,6 +17,7 @@ export interface ActivityComment {
     author_avatar?: string | null
     content: string
     created_at: string
+    reactions?: Record<string, string[]>
 }
 import { revalidatePath } from 'next/cache'
 import { differenceInDays } from 'date-fns'
@@ -1382,6 +1383,86 @@ export async function deleteActivityComment(
 
     revalidatePath(`/trips/${tripId}`)
     return { success: true }
+}
+
+const ALLOWED_ACTIVITY_COMMENT_EMOJIS = new Set(['👍', '❤️', '😂', '🔥', '😮', '🎉'])
+
+export async function toggleActivityCommentReaction(
+    tripId: string,
+    legIndex: number,
+    date: string,
+    activityIndex: number,
+    commentId: string,
+    emoji: string
+): Promise<{ success: boolean; message?: string; reactions?: Record<string, string[]> }> {
+    if (!ALLOWED_ACTIVITY_COMMENT_EMOJIS.has(emoji)) {
+        return { success: false, message: 'Unsupported reaction emoji.' }
+    }
+
+    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+        includeParticipant: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found.' }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const leg = locations[legIndex]
+    if (!leg || !leg.schedule) return { success: false, message: 'Schedule not found.' }
+
+    const dateKey = date.split('T')[0]
+    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === dateKey)
+    if (!daySchedule || !daySchedule.activities) return { success: false, message: 'Activity not found.' }
+
+    sortActivitiesByTime(daySchedule.activities)
+
+    const activity = daySchedule.activities[activityIndex]
+    if (!activity || !Array.isArray(activity.comments)) {
+        return { success: false, message: 'Comment not found.' }
+    }
+
+    const isParticipating = Array.isArray(activity.participants) && activity.participants.includes(user.id)
+    if (!isOwner && !isAdmin && !isGoing && !isParticipating) {
+        return { success: false, message: 'RSVP to this trip to react to activity comments.' }
+    }
+
+    const targetComment = activity.comments.find((c: ActivityComment) => c.id === commentId) as ActivityComment | undefined
+    if (!targetComment) {
+        return { success: false, message: 'Comment not found.' }
+    }
+
+    const reactions: Record<string, string[]> = { ...(targetComment.reactions || {}) }
+    const currentUsers = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : []
+    const existingIdx = currentUsers.indexOf(user.id)
+
+    if (existingIdx >= 0) {
+        currentUsers.splice(existingIdx, 1)
+    } else {
+        currentUsers.push(user.id)
+    }
+
+    if (currentUsers.length > 0) {
+        reactions[emoji] = currentUsers
+    } else {
+        delete reactions[emoji]
+    }
+
+    targetComment.reactions = reactions
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) {
+        return { success: false, message: error.message }
+    }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true, reactions }
 }
 
 export async function updateTripDescription(tripId: string, description: string) {

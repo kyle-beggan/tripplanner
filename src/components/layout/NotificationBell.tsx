@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bell, CalendarPlus, CheckCheck, Clock, MessageCircle, Pencil } from 'lucide-react'
+import { Bell, CalendarPlus, CheckCheck, Clock, MessageCircle, Pencil, Trash2, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
@@ -236,6 +236,52 @@ export default function NotificationBell({ userId }: { userId?: string }) {
         }
     }
 
+    const readCount = items.filter((n) => Boolean(n.read_at)).length
+
+    const handleClearRead = async () => {
+        if (readCount === 0 || loading) return
+        void triggerHaptic('light')
+        setLoading(true)
+        try {
+            const res = await fetch('/api/notifications', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ clearRead: true }),
+            })
+            if (res.ok) {
+                setItems((prev) => prev.filter((n) => !n.read_at))
+                void triggerHaptic('success')
+            } else {
+                toast.error('Failed to clear read notifications')
+            }
+        } catch {
+            toast.error('Failed to clear read notifications')
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    const handleClearSingle = async (e: React.MouseEvent, id: string) => {
+        e.stopPropagation()
+        void triggerHaptic('light')
+        const previous = items
+        setItems((prev) => prev.filter((n) => n.id !== id))
+        try {
+            const res = await fetch('/api/notifications', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id }),
+            })
+            if (!res.ok) {
+                setItems(previous)
+                toast.error('Failed to clear notification')
+            }
+        } catch {
+            setItems(previous)
+            toast.error('Failed to clear notification')
+        }
+    }
+
     const renderIcon = (type: NotificationItem['type']) => {
         switch (type) {
             case 'activity_added':
@@ -283,19 +329,32 @@ export default function NotificationBell({ userId }: { userId?: string }) {
 
             {isOpen && (
                 <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 origin-top-right rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 border border-gray-100 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/70">
+                    <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-gray-50/70">
                         <h3 className="text-sm font-bold text-gray-900">Notifications</h3>
-                        {unreadCount > 0 && (
-                            <button
-                                type="button"
-                                onClick={handleMarkAllRead}
-                                disabled={loading}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 disabled:opacity-50"
-                            >
-                                <CheckCheck className="h-3.5 w-3.5" />
-                                Mark all read
-                            </button>
-                        )}
+                        <div className="flex items-center gap-3">
+                            {unreadCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handleMarkAllRead}
+                                    disabled={loading}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 disabled:opacity-50"
+                                >
+                                    <CheckCheck className="h-3.5 w-3.5" />
+                                    Mark all read
+                                </button>
+                            )}
+                            {readCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handleClearRead}
+                                    disabled={loading}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-gray-500 hover:text-red-600 disabled:opacity-50 transition-colors"
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Clear read
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="max-h-96 overflow-y-auto divide-y divide-gray-100">
@@ -309,32 +368,47 @@ export default function NotificationBell({ userId }: { userId?: string }) {
                             </div>
                         ) : (
                             items.map((item) => (
-                                <button
+                                <div
                                     key={item.id}
-                                    type="button"
-                                    onClick={() => void handleItemClick(item)}
-                                    className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors hover:bg-gray-50 ${
+                                    className={`flex items-start transition-colors hover:bg-gray-50 ${
                                         !item.read_at ? 'bg-indigo-50/40' : 'bg-white'
                                     }`}
                                 >
-                                    {renderIcon(item.type)}
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <p className="text-xs font-bold text-gray-900 truncate">
-                                                {item.title}
+                                    <button
+                                        type="button"
+                                        onClick={() => void handleItemClick(item)}
+                                        className="flex-1 min-w-0 text-left px-4 py-3 flex items-start gap-3"
+                                    >
+                                        {renderIcon(item.type)}
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="text-xs font-bold text-gray-900 truncate">
+                                                    {item.title}
+                                                </p>
+                                                {!item.read_at && (
+                                                    <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-gray-600 mt-0.5 line-clamp-2 leading-relaxed">
+                                                {item.body}
                                             </p>
-                                            {!item.read_at && (
-                                                <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
-                                            )}
+                                            <p className="text-[10px] text-gray-400 mt-1">
+                                                {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
+                                            </p>
                                         </div>
-                                        <p className="text-xs text-gray-600 mt-0.5 line-clamp-2 leading-relaxed">
-                                            {item.body}
-                                        </p>
-                                        <p className="text-[10px] text-gray-400 mt-1">
-                                            {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
-                                        </p>
-                                    </div>
-                                </button>
+                                    </button>
+                                    {item.read_at && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => void handleClearSingle(e, item.id)}
+                                            aria-label="Clear notification"
+                                            title="Clear notification"
+                                            className="mt-2.5 mr-2 p-1.5 rounded-full text-gray-300 hover:text-gray-600 hover:bg-gray-200/70 transition-colors shrink-0"
+                                        >
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
+                                </div>
                             ))
                         )}
                     </div>
