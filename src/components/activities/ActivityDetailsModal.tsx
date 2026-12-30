@@ -39,17 +39,18 @@ import {
     addActivityComment,
     addActivityPhotos,
     deleteActivityComment,
+    markActivityChatRead,
     removeActivityPhoto,
     toggleActivityCommentReaction,
     toggleActivityParticipation,
     type ActivityComment,
 } from '@/app/trips/actions'
-
-const QUICK_REACTIONS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'] as const
-import { triggerHaptic } from '@/lib/native'
+import { notifyUnreadChanged, triggerHaptic } from '@/lib/native'
 import { compressImageFile, getDirectionsUrl, savePhotosToDevice, shareContent } from '@/lib/mobile-utils'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
 import { useModalViewportLock } from '@/hooks/useModalViewportLock'
+
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'] as const
 
 interface Participant {
     user_id: string
@@ -83,12 +84,14 @@ interface ActivityDetailsModalProps {
         creator_id?: string
         creator_name?: string
         comments?: ActivityComment[]
+        comment_read_at?: Record<string, string>
     }
     participants: Participant[]
     userId?: string
     isUserGoing: boolean
     isAdminOrOwner: boolean
     initialTab?: ActivityDetailsTab
+    onChatRead?: (readAtIso: string) => void
     onEdit?: () => void
 }
 
@@ -116,6 +119,7 @@ export default function ActivityDetailsModal({
     isUserGoing,
     isAdminOrOwner,
     initialTab = 'details',
+    onChatRead,
     onEdit
 }: ActivityDetailsModalProps) {
     const router = useRouter()
@@ -137,6 +141,7 @@ export default function ActivityDetailsModal({
     const photoTouchStartX = useRef<number | null>(null)
     const isConfirmOpenRef = useRef<boolean>(false)
     const isLightboxOpenRef = useRef<boolean>(false)
+    const lastMarkedSignatureRef = useRef<string>('')
 
     useEffect(() => {
         isConfirmOpenRef.current = Boolean(commentToDelete)
@@ -191,9 +196,28 @@ export default function ActivityDetailsModal({
             const timer = setTimeout(() => {
                 chatBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
             }, 60)
+
+            // Mark activity chat as read immediately in UI + persist on server
+            if (userId) {
+                let latestMs = Date.now()
+                for (const c of comments) {
+                    const ts = Date.parse(c.created_at)
+                    if (!Number.isNaN(ts) && ts > latestMs) latestMs = ts
+                }
+                const signature = `${tripId}:${legIndex}:${date}:${activityIndex}:${comments.length}:${latestMs}`
+                if (lastMarkedSignatureRef.current !== signature) {
+                    lastMarkedSignatureRef.current = signature
+                    const readAtIso = new Date(latestMs).toISOString()
+                    onChatRead?.(readAtIso)
+                    void markActivityChatRead(tripId, legIndex, date, activityIndex).then(() => {
+                        notifyUnreadChanged()
+                    })
+                }
+            }
+
             return () => clearTimeout(timer)
         }
-    }, [isOpen, activeTab, comments.length])
+    }, [isOpen, activeTab, comments, userId, tripId, legIndex, date, activityIndex, onChatRead])
 
     const participantById = useMemo(() => {
         const map = new Map<string, Participant>()

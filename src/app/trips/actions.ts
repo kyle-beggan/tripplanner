@@ -1291,6 +1291,10 @@ export async function addActivityComment(
         activity.comments = []
     }
     activity.comments.push(newComment)
+    if (!activity.comment_read_at || typeof activity.comment_read_at !== 'object') {
+        activity.comment_read_at = {}
+    }
+    activity.comment_read_at[user.id] = newComment.created_at
 
     const writeClient = getAdminSupabase() || supabase
     const { error } = await writeClient
@@ -1463,6 +1467,74 @@ export async function toggleActivityCommentReaction(
 
     revalidatePath(`/trips/${tripId}`)
     return { success: true, reactions }
+}
+
+export async function markActivityChatRead(
+    tripId: string,
+    legIndex: number,
+    date: string,
+    activityIndex: number
+): Promise<{ success: boolean; readAt?: string }> {
+    const { supabase, user, trip } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: false,
+    })
+
+    if (!user || !trip) return { success: false }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const leg = locations[legIndex]
+    if (!leg || !leg.schedule) return { success: false }
+
+    const dateKey = date.split('T')[0]
+    const daySchedule = leg.schedule.find((d: any) => d.date.split('T')[0] === dateKey)
+    if (!daySchedule || !daySchedule.activities) return { success: false }
+
+    sortActivitiesByTime(daySchedule.activities)
+
+    const activity = daySchedule.activities[activityIndex]
+    if (!activity) return { success: false }
+
+    const comments: ActivityComment[] = Array.isArray(activity.comments) ? activity.comments : []
+    if (comments.length === 0) return { success: true }
+
+    const nowMs = Date.now()
+    let latestMs = nowMs
+    for (const c of comments) {
+        const ts = Date.parse(c.created_at)
+        if (!Number.isNaN(ts) && ts > latestMs) {
+            latestMs = ts
+        }
+    }
+    const readAtIso = new Date(latestMs).toISOString()
+
+    if (!activity.comment_read_at || typeof activity.comment_read_at !== 'object') {
+        activity.comment_read_at = {}
+    }
+    const prevReadAt = activity.comment_read_at[user.id]
+    if (prevReadAt && Date.parse(prevReadAt) >= latestMs) {
+        return { success: true, readAt: prevReadAt }
+    }
+
+    activity.comment_read_at[user.id] = readAtIso
+
+    const writeClient = getAdminSupabase() || supabase
+    await Promise.all([
+        writeClient
+            .from('trips')
+            .update({ locations })
+            .eq('id', tripId),
+        supabase
+            .from('notifications')
+            .update({ read_at: new Date().toISOString() })
+            .eq('user_id', user.id)
+            .eq('trip_id', tripId)
+            .eq('type', 'trip_chat')
+            .like('url', `%day=${dateKey}%tab=chat%`)
+            .is('read_at', null),
+    ])
+
+    return { success: true, readAt: readAtIso }
 }
 
 export async function updateTripDescription(tripId: string, description: string) {

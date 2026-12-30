@@ -31,6 +31,7 @@ interface ScheduledActivity {
     creator_id?: string
     creator_name?: string
     comments?: ActivityComment[]
+    comment_read_at?: Record<string, string>
 }
 
 interface DailySchedule {
@@ -129,6 +130,69 @@ export default function TripLegItem({
 
     // Key: "dayIdx-actIdx", Value: string[] of participant IDs
     const [optimisticParticipants, setOptimisticParticipants] = useState<Record<string, string[]>>({})
+    // Per-user local read timestamps for activity chats so unread badges reset instantaneously
+    const [localChatReads, setLocalChatReads] = useState<Record<string, string>>({})
+
+    const chatReadStorageKey = userId ? `lfg:activity-chat-reads:${tripId}:${legIndex}:${userId}` : null
+
+    useEffect(() => {
+        if (!chatReadStorageKey || typeof window === 'undefined') return
+        try {
+            const raw = window.localStorage.getItem(chatReadStorageKey)
+            if (raw) {
+                const parsed = JSON.parse(raw)
+                if (parsed && typeof parsed === 'object') {
+                    setLocalChatReads(parsed as Record<string, string>)
+                }
+            }
+        } catch {
+            // Ignore storage read errors
+        }
+    }, [chatReadStorageKey])
+
+    const getActivityReadKey = (dayDate: string, act: ScheduledActivity) =>
+        `${dayDate.split('T')[0]}|${act.time}|${act.description}`
+
+    const markLocalActivityChatRead = (dayDate: string, act: ScheduledActivity, readAtIso: string) => {
+        const key = getActivityReadKey(dayDate, act)
+        setLocalChatReads((prev) => {
+            if (prev[key] && Date.parse(prev[key]) >= Date.parse(readAtIso)) return prev
+            const next = { ...prev, [key]: readAtIso }
+            if (chatReadStorageKey && typeof window !== 'undefined') {
+                try {
+                    window.localStorage.setItem(chatReadStorageKey, JSON.stringify(next))
+                } catch {
+                    // Ignore storage quota errors
+                }
+            }
+            return next
+        })
+    }
+
+    const getUnreadActivityChatCount = (dayDate: string, act: ScheduledActivity): number => {
+        const list = act.comments
+        if (!list || list.length === 0) return 0
+        if (!userId) return list.length
+
+        const serverRead = act.comment_read_at?.[userId]
+        const localRead = localChatReads[getActivityReadKey(dayDate, act)]
+        const serverMs = serverRead ? Date.parse(serverRead) : 0
+        const localMs = localRead ? Date.parse(localRead) : 0
+        const lastReadMs = Math.max(
+            Number.isNaN(serverMs) ? 0 : serverMs,
+            Number.isNaN(localMs) ? 0 : localMs
+        )
+
+        let unread = 0
+        for (const c of list) {
+            if (c.user_id === userId) continue
+            const createdMs = Date.parse(c.created_at)
+            if (lastReadMs === 0 || Number.isNaN(createdMs) || createdMs > lastReadMs) {
+                unread++
+            }
+        }
+        return unread
+    }
 
     // Clear optimistic state when server data updates
     useEffect(() => {
@@ -935,31 +999,36 @@ export default function TripLegItem({
 
                                                                                         {/* Floating Right-Edge Action Buttons */}
                                                                                         <div className="flex flex-col items-center justify-start gap-1 pl-1.5 border-l border-gray-200/70 shrink-0">
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    setViewingActivity({
-                                                                                                        dayDate: day.date,
-                                                                                                        index: iIdx,
-                                                                                                        data: item,
-                                                                                                        initialTab: 'chat',
-                                                                                                    })
-                                                                                                }}
-                                                                                                className={`relative p-1.5 rounded-full transition-colors ${(item.comments?.length || 0) > 0
-                                                                                                    ? 'text-purple-600 bg-purple-50 hover:bg-purple-100'
-                                                                                                    : 'text-gray-400 hover:text-purple-600 hover:bg-purple-50'
-                                                                                                    }`}
-                                                                                                title="Activity chat & questions"
-                                                                                                aria-label="Activity chat & questions"
-                                                                                            >
-                                                                                                <MessageSquare className="w-3.5 h-3.5" />
-                                                                                                {(item.comments?.length || 0) > 0 && (
-                                                                                                    <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-purple-600 px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white">
-                                                                                                        {item.comments!.length > 99 ? '99+' : item.comments!.length}
-                                                                                                    </span>
-                                                                                                )}
-                                                                                            </button>
+                                                                                            {(() => {
+                                                                                                const unreadChatCount = getUnreadActivityChatCount(day.date, item)
+                                                                                                return (
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={(e) => {
+                                                                                                            e.stopPropagation()
+                                                                                                            setViewingActivity({
+                                                                                                                dayDate: day.date,
+                                                                                                                index: iIdx,
+                                                                                                                data: item,
+                                                                                                                initialTab: 'chat',
+                                                                                                            })
+                                                                                                        }}
+                                                                                                        className={`relative p-1.5 rounded-full transition-colors ${unreadChatCount > 0
+                                                                                                            ? 'text-purple-600 bg-purple-50 hover:bg-purple-100'
+                                                                                                            : 'text-gray-400 hover:text-purple-600 hover:bg-purple-50'
+                                                                                                            }`}
+                                                                                                        title={unreadChatCount > 0 ? `${unreadChatCount} unread activity chat${unreadChatCount === 1 ? '' : 's'}` : 'Activity chat & questions'}
+                                                                                                        aria-label={unreadChatCount > 0 ? `${unreadChatCount} unread activity chat${unreadChatCount === 1 ? '' : 's'}` : 'Activity chat & questions'}
+                                                                                                    >
+                                                                                                        <MessageSquare className="w-3.5 h-3.5" />
+                                                                                                        {unreadChatCount > 0 && (
+                                                                                                            <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-purple-600 px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white">
+                                                                                                                {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                                                                                                            </span>
+                                                                                                        )}
+                                                                                                    </button>
+                                                                                                )
+                                                                                            })()}
                                                                                             {(isAdminOrOwner || item.creator_id === userId) && (
                                                                                                 <>
                                                                                                     <button
@@ -1109,6 +1178,7 @@ export default function TripLegItem({
                                     isUserGoing={isUserGoing}
                                     isAdminOrOwner={isAdminOrOwner}
                                     initialTab={viewingActivity.initialTab}
+                                    onChatRead={(readAtIso) => markLocalActivityChatRead(viewingActivity.dayDate, liveActivity, readAtIso)}
                                     onEdit={() => {
                                         setViewingActivity(null)
                                         handleEditActivity(viewingActivity.dayDate, viewingActivity.index, liveActivity)
