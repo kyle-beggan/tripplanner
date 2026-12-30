@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/utils/supabase/client'
-import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigation, Check, ExternalLink, Globe } from 'lucide-react'
+import { X, Search, Plus, Calendar, Clock, MapPin, DollarSign, Loader2, Navigation, Check, ExternalLink, Globe, Star, Truck } from 'lucide-react'
 import { format, eachDayOfInterval, parseISO } from 'date-fns'
 import { addActivityToLegSchedule, updateActivityInLegSchedule, createNewActivityCategory } from '@/app/trips/actions'
 import { toast } from 'sonner'
@@ -18,8 +18,30 @@ interface Place {
     id: string
     displayName: { text: string }
     formattedAddress: string
+    rating?: number
+    userRatingCount?: number
     googleMapsUri?: string
     websiteUri?: string
+    delivery?: boolean
+    takeout?: boolean
+    distanceMiles?: number
+}
+
+const RESTAURANT_CUISINE_CHIPS = [
+    'Chinese',
+    'Seafood',
+    'Mexican',
+    'Italian',
+    'Pizza',
+    'Sushi',
+    'BBQ',
+    'Burgers',
+    'Breakfast',
+    'Bars & Grill',
+] as const
+
+function isRestaurantCategory(name?: string | null): boolean {
+    return Boolean(name && /restaurant|dining|food|eat/i.test(name))
 }
 
 interface AddActivityModalProps {
@@ -35,6 +57,8 @@ interface AddActivityModalProps {
     initialTab?: 'custom' | 'find'
     initialCategory?: string
     locationName?: string
+    originAddress?: string
+    originCoords?: { lat: number; lng: number } | null
     initialActivityData?: {
         index?: number
         time: string
@@ -59,6 +83,8 @@ export default function AddActivityModal({
     initialTab = 'custom',
     initialCategory,
     locationName,
+    originAddress,
+    originCoords,
     initialActivityData
 }: AddActivityModalProps) {
     const [internalActivities, setInternalActivities] = useState<Activity[]>([])
@@ -78,7 +104,12 @@ export default function AddActivityModal({
 
     // Find Activities State
     const [selectedCategory, setSelectedCategory] = useState<Activity | null>(null)
+    const [searchRefinement, setSearchRefinement] = useState('')
+    const [activeRefinement, setActiveRefinement] = useState('')
+    const [deliveryOnly, setDeliveryOnly] = useState(false)
+    const [originLabel, setOriginLabel] = useState<string | null>(null)
     const [places, setPlaces] = useState<Place[]>([])
+    const [nextPageToken, setNextPageToken] = useState<string | null>(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
@@ -89,31 +120,51 @@ export default function AddActivityModal({
     const [newCategoryRequiresGps, setNewCategoryRequiresGps] = useState(true)
     const [isCreatingCategory, setIsCreatingCategory] = useState(false)
 
-    const handleSearch = useCallback(async (category: string) => {
+    const handleSearch = useCallback(async (category: string, refinement?: string, pageToken?: string | null, deliveryFlag?: boolean) => {
+        const trimmedRefinement = (refinement ?? '').trim()
+        const useDelivery = deliveryFlag !== undefined ? deliveryFlag : deliveryOnly
+        const combinedQuery = trimmedRefinement
+            ? `${trimmedRefinement} ${category}`
+            : category
+
         setLoading(true)
         setError(null)
         setSubView('search')
+        if (!pageToken) {
+            setActiveRefinement(trimmedRefinement)
+            setNextPageToken(null)
+        }
         try {
             const response = await fetch('/api/places', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    query: category,
-                    location: locationName || 'nearby'
+                    query: combinedQuery,
+                    location: locationName || 'nearby',
+                    originAddress: originAddress || undefined,
+                    originCoords: originCoords || undefined,
+                    deliveryOnly: useDelivery,
+                    pageToken: pageToken || undefined,
                 }),
             })
             const data = await response.json()
             if (!response.ok) {
                 throw new Error(data.error || 'Failed to search for places')
             }
-            setPlaces(data.places || [])
+            if (pageToken) {
+                setPlaces((prev) => [...prev, ...(data.places || [])])
+            } else {
+                setPlaces(data.places || [])
+            }
+            setNextPageToken(data.nextPageToken || null)
+            setOriginLabel(data.originLabel || null)
         } catch (err: any) {
             console.error('Search error in AddActivityModal:', err)
             setError(err.message || 'Failed to search for places')
         } finally {
             setLoading(false)
         }
-    }, [locationName])
+    }, [locationName, originAddress, originCoords, deliveryOnly])
 
     // Fetch activities lazily only when modal is open and propActivities was not supplied
     useEffect(() => {
@@ -176,7 +227,12 @@ export default function AddActivityModal({
                 setCustomVenmoLink('')
                 setCustomUrl('')
                 setSelectedCategory(null)
+                setSearchRefinement('')
+                setActiveRefinement('')
+                setDeliveryOnly(false)
+                setOriginLabel(null)
                 setPlaces([])
+                setNextPageToken(null)
                 setError(null)
                 setSelectedPlace(null)
                 setNewCategoryName('')
@@ -475,7 +531,10 @@ export default function AddActivityModal({
                                                 key={idx}
                                                 onClick={() => {
                                                     setSelectedCategory(act)
-                                                    handleSearch(act.name)
+                                                    setSearchRefinement('')
+                                                    setActiveRefinement('')
+                                                    setDeliveryOnly(false)
+                                                    void handleSearch(act.name, '', null, false)
                                                 }}
                                                 className="p-4 rounded-xl border border-gray-200 bg-white hover:border-indigo-500 hover:bg-indigo-50 text-center transition-all group"
                                             >
@@ -547,16 +606,132 @@ export default function AddActivityModal({
                             {subView === 'search' && (
                                 <div className="space-y-4">
                                     <button
-                                        onClick={() => setSubView('categories')}
+                                        onClick={() => {
+                                            setSubView('categories')
+                                            setSearchRefinement('')
+                                            setActiveRefinement('')
+                                        }}
                                         className="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1"
                                     >
                                         ← Back to categories
                                     </button>
-                                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                                        Results for <span className="text-indigo-600">{selectedCategory?.name}</span>
+
+                                    {/* Refine Search Bar */}
+                                    <div className="space-y-2.5 bg-gray-50/80 border border-gray-200/80 rounded-2xl p-3">
+                                        <form
+                                            onSubmit={(e) => {
+                                                e.preventDefault()
+                                                if (!selectedCategory) return
+                                                void triggerHaptic('light')
+                                                void handleSearch(selectedCategory.name, searchRefinement)
+                                            }}
+                                            className="flex items-center gap-2"
+                                        >
+                                            <div className="relative flex-1 min-w-0">
+                                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                                                <input
+                                                    type="text"
+                                                    value={searchRefinement}
+                                                    onChange={(e) => setSearchRefinement(e.target.value)}
+                                                    placeholder={
+                                                        isRestaurantCategory(selectedCategory?.name)
+                                                            ? 'Refine (e.g. Chinese, seafood, outdoor seating)...'
+                                                            : `Refine ${selectedCategory?.name || 'search'} (optional)...`
+                                                    }
+                                                    className="w-full pl-9 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-base sm:text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                                                />
+                                                {searchRefinement && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSearchRefinement('')
+                                                            if (selectedCategory && activeRefinement) {
+                                                                void handleSearch(selectedCategory.name, '')
+                                                            }
+                                                        }}
+                                                        aria-label="Clear search filter"
+                                                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 rounded-full"
+                                                    >
+                                                        <X className="h-3.5 w-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <button
+                                                type="submit"
+                                                disabled={loading || !selectedCategory}
+                                                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                                            >
+                                                Search
+                                            </button>
+                                        </form>
+
+                                        {isRestaurantCategory(selectedCategory?.name) && (
+                                            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={loading || !selectedCategory}
+                                                    onClick={() => {
+                                                        if (!selectedCategory) return
+                                                        void triggerHaptic('light')
+                                                        const nextDelivery = !deliveryOnly
+                                                        setDeliveryOnly(nextDelivery)
+                                                        void handleSearch(selectedCategory.name, searchRefinement, null, nextDelivery)
+                                                    }}
+                                                    className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold border transition-colors ${
+                                                        deliveryOnly
+                                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                                            : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                                                    }`}
+                                                >
+                                                    <Truck className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>Delivery</span>
+                                                </button>
+                                                <span className="h-4 w-px bg-gray-200 shrink-0" aria-hidden="true" />
+                                                {RESTAURANT_CUISINE_CHIPS.map((cuisine) => {
+                                                    const isActive =
+                                                        activeRefinement.toLowerCase() === cuisine.toLowerCase()
+                                                    return (
+                                                        <button
+                                                            key={cuisine}
+                                                            type="button"
+                                                            disabled={loading || !selectedCategory}
+                                                            onClick={() => {
+                                                                if (!selectedCategory) return
+                                                                void triggerHaptic('light')
+                                                                const next = isActive ? '' : cuisine
+                                                                setSearchRefinement(next)
+                                                                void handleSearch(selectedCategory.name, next, null, deliveryOnly)
+                                                            }}
+                                                            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold border transition-colors ${
+                                                                isActive
+                                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                                    : 'bg-white text-gray-700 border-gray-200 hover:border-indigo-300 hover:text-indigo-700'
+                                                            }`}
+                                                        >
+                                                            {cuisine}
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5 flex-wrap">
+                                        <span>Results for</span>
+                                        <span className="text-indigo-600">
+                                            {activeRefinement
+                                                ? `${activeRefinement} ${selectedCategory?.name || ''}`
+                                                : selectedCategory?.name}
+                                            {deliveryOnly ? ' (Delivery)' : ''}
+                                        </span>
+                                        {locationName && (
+                                            <span className="text-xs font-medium text-gray-400">
+                                                near {locationName}
+                                            </span>
+                                        )}
                                     </h3>
 
-                                    {loading ? (
+                                    {loading && places.length === 0 ? (
                                         <div className="flex flex-col items-center justify-center py-12 text-gray-400">
                                             <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-2" />
                                             <p className="text-sm">Finding best spots...</p>
@@ -579,7 +754,7 @@ export default function AddActivityModal({
                                                 </a>
                                             )}
                                             <button
-                                                onClick={() => handleSearch(selectedCategory?.name || '')}
+                                                onClick={() => void handleSearch(selectedCategory?.name || '', searchRefinement)}
                                                 className="text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-4 py-2 rounded-full border border-indigo-100 hover:shadow-sm transition-all"
                                             >
                                                 Try again
@@ -595,23 +770,69 @@ export default function AddActivityModal({
                                                         setCustomUrl(place.websiteUri || '')
                                                         setSubView('schedule')
                                                     }}
-                                                    className="w-full flex items-start gap-4 p-4 rounded-xl border border-gray-100 bg-gray-50 hover:bg-white hover:border-indigo-200 hover:shadow-md transition-all text-left group"
+                                                    className="w-full flex items-start gap-3.5 p-4 rounded-xl border border-gray-100 bg-gray-50 hover:bg-white hover:border-indigo-200 hover:shadow-md transition-all text-left group"
                                                 >
                                                     <div className="h-10 w-10 bg-white rounded-lg flex items-center justify-center text-indigo-600 shadow-sm flex-shrink-0 group-hover:scale-110 transition-transform">
                                                         <Navigation className="h-5 w-5" />
                                                     </div>
                                                     <div className="flex-1 min-w-0">
-                                                        <h4 className="text-sm font-bold text-gray-900 truncate">{place.displayName.text}</h4>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <h4 className="text-sm font-bold text-gray-900 truncate">{place.displayName.text}</h4>
+                                                            {place.rating && (
+                                                                <span className="shrink-0 inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">
+                                                                    <Star className="h-3 w-3 text-amber-500 fill-amber-500" />
+                                                                    {place.rating}
+                                                                    {place.userRatingCount ? ` (${place.userRatingCount})` : ''}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <p className="text-xs text-gray-500 truncate mt-0.5">{place.formattedAddress}</p>
+                                                        {(typeof place.distanceMiles === 'number' || place.delivery) && (
+                                                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                                                {typeof place.distanceMiles === 'number' && (
+                                                                    <span
+                                                                        title={originLabel ? `Distance from ${originLabel}` : undefined}
+                                                                        className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 tabular-nums"
+                                                                    >
+                                                                        <MapPin className="h-3 w-3 shrink-0" />
+                                                                        {place.distanceMiles.toFixed(1)} mi
+                                                                    </span>
+                                                                )}
+                                                                {place.delivery && (
+                                                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200/80">
+                                                                        <Truck className="h-3 w-3 shrink-0" />
+                                                                        Delivery
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                     <div className="self-center">
                                                         <Plus className="h-5 w-5 text-indigo-200 group-hover:text-indigo-600 transition-colors" />
                                                     </div>
                                                 </button>
                                             ))}
-                                            {places.length === 0 && (
-                                                <div className="text-center py-12 text-gray-500">
-                                                    No spots found nearby. Try a different category?
+                                            {places.length === 0 && !loading && (
+                                                <div className="text-center py-10 text-gray-500 text-sm">
+                                                    No spots found nearby. Try a different search term or clear your filter.
+                                                </div>
+                                            )}
+                                            {loading && places.length > 0 && (
+                                                <div className="flex items-center justify-center py-4 text-gray-400 gap-2 text-xs">
+                                                    <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                                                    Loading more spots...
+                                                </div>
+                                            )}
+                                            {!loading && nextPageToken && selectedCategory && (
+                                                <div className="pt-2 flex justify-center">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleSearch(selectedCategory.name, activeRefinement, nextPageToken)}
+                                                        className="inline-flex items-center gap-1.5 rounded-full bg-white border border-indigo-200 px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50 transition-colors"
+                                                    >
+                                                        <Plus className="h-3.5 w-3.5" />
+                                                        Find More Results
+                                                    </button>
                                                 </div>
                                             )}
                                         </div>

@@ -1,8 +1,25 @@
 import { useState, useEffect, useCallback } from 'react'
-import { MapPin, Star, ExternalLink, Loader2, Navigation, X, Plus, Check, Calendar, Clock } from 'lucide-react'
+import { MapPin, Star, ExternalLink, Loader2, Navigation, X, Plus, Check, Calendar, Clock, Search, Truck } from 'lucide-react'
 import { addToTripAgenda, addActivityToLegSchedule } from '@/app/trips/actions'
 import { toast } from 'sonner'
-import { format, eachDayOfInterval, addDays } from 'date-fns'
+import { format, eachDayOfInterval } from 'date-fns'
+
+const RESTAURANT_CUISINE_CHIPS = [
+    'Chinese',
+    'Seafood',
+    'Mexican',
+    'Italian',
+    'Pizza',
+    'Sushi',
+    'BBQ',
+    'Burgers',
+    'Breakfast',
+    'Bars & Grill',
+] as const
+
+function isRestaurantCategory(name?: string | null): boolean {
+    return Boolean(name && /restaurant|dining|food|eat/i.test(name))
+}
 
 interface Place {
     id: string
@@ -13,6 +30,9 @@ interface Place {
     googleMapsUri?: string
     websiteUri?: string
     priceLevel?: string
+    delivery?: boolean
+    takeout?: boolean
+    distanceMiles?: number
 }
 
 interface ActivitySearchModalProps {
@@ -47,6 +67,10 @@ export default function ActivitySearchModal({
     initialEndDate
 }: ActivitySearchModalProps) {
     const [selectedLocation, setSelectedLocation] = useState<string>(locations[0] || '')
+    const [refinement, setRefinement] = useState('')
+    const [activeRefinement, setActiveRefinement] = useState('')
+    const [deliveryOnly, setDeliveryOnly] = useState(false)
+    const [originLabel, setOriginLabel] = useState<string | null>(null)
     const [places, setPlaces] = useState<Place[]>([])
     const [loading, setLoading] = useState(false)
     const [addingToAgenda, setAddingToAgenda] = useState<string | null>(null)
@@ -60,19 +84,28 @@ export default function ActivitySearchModal({
     const [scheduleCost, setScheduleCost] = useState<string>('')
     const [isScheduling, setIsScheduling] = useState(false)
 
-    const handleSearch = useCallback(async (location: string, pageToken?: string | null) => {
+    const handleSearch = useCallback(async (location: string, pageToken?: string | null, refineOverride?: string, deliveryFlag?: boolean) => {
         if (!location || !activityName) return
+
+        const trimmedRefine = (refineOverride !== undefined ? refineOverride : activeRefinement).trim()
+        const useDelivery = deliveryFlag !== undefined ? deliveryFlag : deliveryOnly
+        const combinedQuery = trimmedRefine ? `${trimmedRefine} ${activityName}` : activityName
 
         setLoading(true)
         setError(null)
+        if (!pageToken) {
+            setActiveRefinement(trimmedRefine)
+            setNextPageToken(null)
+        }
 
         try {
             const response = await fetch('/api/places', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    query: activityName,
+                    query: combinedQuery,
                     location: location,
+                    deliveryOnly: useDelivery,
                     pageToken: pageToken
                 }),
             })
@@ -90,6 +123,7 @@ export default function ActivitySearchModal({
             }
 
             setNextPageToken(data.nextPageToken || null)
+            setOriginLabel(data.originLabel || null)
 
         } catch (err: any) {
             console.error('Search error in component:', err)
@@ -97,7 +131,7 @@ export default function ActivitySearchModal({
         } finally {
             setLoading(false)
         }
-    }, [activityName])
+    }, [activityName, activeRefinement, deliveryOnly])
 
     const handleAddToAgenda = async (place: Place) => {
         if (!tripId) return
@@ -161,18 +195,22 @@ export default function ActivitySearchModal({
     useEffect(() => {
         if (isOpen) {
             setSelectedLocation(locations[0] || '')
+            setRefinement('')
+            setActiveRefinement('')
+            setDeliveryOnly(false)
+            setOriginLabel(null)
             setPlaces([])
             setError(null)
-            setNextPageToken(null)
             setNextPageToken(null)
             setSchedulePlace(null)
             setScheduleCost('')
             // Optional: Auto-search on open
             if (locations.length > 0) {
-                handleSearch(locations[0])
+                void handleSearch(locations[0], null, '', false)
             }
         }
-    }, [isOpen, locations, handleSearch])
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, locations, activityName])
 
     // Generate date options
     const dateOptions = []
@@ -305,20 +343,20 @@ export default function ActivitySearchModal({
                 </div>
 
                 {/* Search Controls */}
-                <div className="p-4 bg-gray-50 border-b border-gray-100 z-0">
+                <div className="p-4 bg-gray-50 border-b border-gray-100 z-0 space-y-2.5 shrink-0">
                     <div className="flex items-center gap-3">
-                        <label htmlFor="location-select" className="text-sm font-medium text-gray-700">
+                        <label htmlFor="location-select" className="text-sm font-medium text-gray-700 shrink-0">
                             Location:
                         </label>
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                             <select
                                 id="location-select"
                                 value={selectedLocation}
                                 onChange={(e) => {
                                     setSelectedLocation(e.target.value)
-                                    handleSearch(e.target.value)
+                                    void handleSearch(e.target.value, null, refinement)
                                 }}
-                                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                 disabled={loading || locations.length <= 1}
                             >
                                 {locations.length > 0 ? (
@@ -331,6 +369,96 @@ export default function ActivitySearchModal({
                             </select>
                         </div>
                     </div>
+
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault()
+                            void handleSearch(selectedLocation, null, refinement)
+                        }}
+                        className="flex items-center gap-2"
+                    >
+                        <div className="relative flex-1 min-w-0">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                            <input
+                                type="text"
+                                value={refinement}
+                                onChange={(e) => setRefinement(e.target.value)}
+                                placeholder={
+                                    isRestaurantCategory(activityName)
+                                        ? 'Refine (e.g. Chinese, seafood, outdoor seating)...'
+                                        : `Refine ${activityName} search (optional)...`
+                                }
+                                className="w-full pl-9 pr-8 py-2 rounded-xl border border-gray-300 bg-white text-base sm:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            {refinement && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setRefinement('')
+                                        if (activeRefinement) {
+                                            void handleSearch(selectedLocation, null, '')
+                                        }
+                                    }}
+                                    aria-label="Clear search filter"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 rounded-full"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
+                        <button
+                            type="submit"
+                            disabled={loading || !selectedLocation}
+                            className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                        >
+                            Search
+                        </button>
+                    </form>
+
+                    {isRestaurantCategory(activityName) && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                            <button
+                                type="button"
+                                disabled={loading || !selectedLocation}
+                                onClick={() => {
+                                    const nextDelivery = !deliveryOnly
+                                    setDeliveryOnly(nextDelivery)
+                                    void handleSearch(selectedLocation, null, refinement, nextDelivery)
+                                }}
+                                className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold border transition-colors ${
+                                    deliveryOnly
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                        : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                                }`}
+                            >
+                                <Truck className="h-3.5 w-3.5 shrink-0" />
+                                <span>Delivery</span>
+                            </button>
+                            <span className="h-4 w-px bg-gray-200 shrink-0" aria-hidden="true" />
+                            {RESTAURANT_CUISINE_CHIPS.map((cuisine) => {
+                                const isActive = activeRefinement.toLowerCase() === cuisine.toLowerCase()
+                                return (
+                                    <button
+                                        key={cuisine}
+                                        type="button"
+                                        disabled={loading || !selectedLocation}
+                                        onClick={() => {
+                                            const next = isActive ? '' : cuisine
+                                            setRefinement(next)
+                                            void handleSearch(selectedLocation, null, next, deliveryOnly)
+                                        }}
+                                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold border transition-colors ${
+                                            isActive
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:border-indigo-300 hover:text-indigo-700'
+                                        }`}
+                                    >
+                                        {cuisine}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    )}
                 </div>
 
                 {/* Results List */}
@@ -342,7 +470,7 @@ export default function ActivitySearchModal({
                             </div>
                             <p className="text-lg font-medium text-gray-900">No results found</p>
                             <p className="text-sm">
-                                We couldn&apos;t find &quot;{activityName}&quot; near {selectedLocation}.
+                                We couldn&apos;t find &quot;{activeRefinement ? `${activeRefinement} ${activityName}` : activityName}&quot; near {selectedLocation}.
                             </p>
                         </div>
                     )}
@@ -395,6 +523,25 @@ export default function ActivitySearchModal({
                                         <MapPin className="h-3.5 w-3.5 mt-0.5 flex-shrink-0 text-gray-400" />
                                         {place.formattedAddress}
                                     </p>
+                                    {(typeof place.distanceMiles === 'number' || place.delivery) && (
+                                        <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                                            {typeof place.distanceMiles === 'number' && (
+                                                <span
+                                                    title={originLabel ? `Distance from ${originLabel}` : undefined}
+                                                    className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700 tabular-nums"
+                                                >
+                                                    <MapPin className="h-3 w-3 shrink-0" />
+                                                    {place.distanceMiles.toFixed(1)} mi
+                                                </span>
+                                            )}
+                                            {place.delivery && (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200/80">
+                                                    <Truck className="h-3 w-3 shrink-0" />
+                                                    Delivery
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="flex sm:flex-col gap-2 justify-center sm:min-w-[140px]">
                                     {isEditable && tripId && (
