@@ -126,3 +126,144 @@ export async function compressImageFile(
         return file
     }
 }
+
+export interface SaveablePhoto {
+    url: string
+    label?: string
+}
+
+function slugifyPhotoName(label?: string): string {
+    const cleaned = (label || 'lfg-photo')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48)
+    return cleaned || 'lfg-photo'
+}
+
+function extensionFromMime(mimeType: string, fallbackUrl: string): string {
+    const normalized = mimeType.toLowerCase().split(';')[0].trim()
+    if (normalized === 'image/png') return 'png'
+    if (normalized === 'image/webp') return 'webp'
+    if (normalized === 'image/gif') return 'gif'
+    if (normalized === 'image/heic' || normalized === 'image/heif') return 'heic'
+    if (normalized === 'image/jpeg' || normalized === 'image/jpg') return 'jpg'
+    const urlExt = fallbackUrl.split('?')[0].split('.').pop()?.toLowerCase()
+    if (urlExt && ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'].includes(urlExt)) {
+        return urlExt === 'jpeg' ? 'jpg' : urlExt
+    }
+    return 'jpg'
+}
+
+async function fetchPhotoAsFile(photo: SaveablePhoto, index: number, total: number): Promise<File> {
+    const baseName = slugifyPhotoName(photo.label)
+    const suffix = total > 1 ? `-${index + 1}` : ''
+
+    let blob: Blob | null = null
+
+    // Try direct fetch first to save server bandwidth; fall back to same-origin proxy if CORS blocks it
+    try {
+        const directRes = await fetch(photo.url, { mode: 'cors' })
+        if (directRes.ok) {
+            const candidate = await directRes.blob()
+            if (candidate.size > 0 && candidate.type.startsWith('image/')) {
+                blob = candidate
+            }
+        }
+    } catch {
+        // Fall through to same-origin proxy
+    }
+
+    if (!blob) {
+        const proxyUrl = `/api/photos/download?url=${encodeURIComponent(photo.url)}&name=${encodeURIComponent(`${baseName}${suffix}.jpg`)}`
+        const proxyRes = await fetch(proxyUrl)
+        if (!proxyRes.ok) {
+            throw new Error('Could not fetch photo for saving')
+        }
+        blob = await proxyRes.blob()
+    }
+
+    const mimeType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg'
+    const ext = extensionFromMime(mimeType, photo.url)
+    const filename = `${baseName}${suffix}.${ext}`
+    return new File([blob], filename, { type: mimeType })
+}
+
+/**
+ * Saves one or more photos to the user's device:
+ * - On iOS & Android (Web Share Level 2 with File[]), invokes the native Share Sheet
+ *   so users can tap "Save Image" / "Save N Images" straight to their Photos/Camera Roll.
+ * - On Desktop (or browsers without file-share support), triggers direct file downloads.
+ */
+export async function savePhotosToDevice(
+    photos: SaveablePhoto[]
+): Promise<{ status: 'shared' | 'downloaded' | 'cancelled' | 'error'; count: number }> {
+    if (typeof window === 'undefined' || photos.length === 0) {
+        return { status: 'cancelled', count: 0 }
+    }
+
+    try {
+        const settled = await Promise.allSettled(
+            photos.map((photo, idx) => fetchPhotoAsFile(photo, idx, photos.length))
+        )
+        const files = settled
+            .filter((r): r is PromiseFulfilledResult<File> => r.status === 'fulfilled')
+            .map((r) => r.value)
+
+        if (files.length === 0) {
+            return { status: 'error', count: 0 }
+        }
+
+        // Native iOS / Android Share Sheet with actual image files -> "Save Image" / "Save N Images"
+        if (
+            typeof navigator !== 'undefined' &&
+            typeof navigator.share === 'function' &&
+            typeof navigator.canShare === 'function'
+        ) {
+            let canShareFiles = false
+            try {
+                canShareFiles = navigator.canShare({ files })
+            } catch {
+                canShareFiles = false
+            }
+
+            if (canShareFiles) {
+                try {
+                    await navigator.share({
+                        files,
+                        title: files.length === 1 ? files[0].name : `${files.length} Trip Photos`,
+                    })
+                    return { status: 'shared', count: files.length }
+                } catch (err) {
+                    if (err instanceof Error && err.name === 'AbortError') {
+                        return { status: 'cancelled', count: 0 }
+                    }
+                    // Fall through to direct download fallback if share fails unexpectedly
+                }
+            }
+        }
+
+        // Desktop / fallback: trigger browser downloads with slight stagger for multi-file reliability
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i]
+            const objectUrl = URL.createObjectURL(file)
+            const a = document.createElement('a')
+            a.href = objectUrl
+            a.download = file.name
+            a.rel = 'noopener'
+            document.body.appendChild(a)
+            a.click()
+            document.body.removeChild(a)
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000)
+
+            if (i < files.length - 1) {
+                await new Promise((resolve) => setTimeout(resolve, 180))
+            }
+        }
+
+        return { status: 'downloaded', count: files.length }
+    } catch (err) {
+        console.error('[savePhotosToDevice] Error:', err)
+        return { status: 'error', count: 0 }
+    }
+}

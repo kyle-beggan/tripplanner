@@ -23,7 +23,12 @@ import {
     Globe,
     User,
     Send,
-    SmilePlus
+    SmilePlus,
+    Download,
+    CheckSquare,
+    ChevronLeft,
+    ChevronRight,
+    Share2
 } from 'lucide-react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { useRouter } from 'next/navigation'
@@ -42,7 +47,7 @@ import {
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'] as const
 import { triggerHaptic } from '@/lib/native'
-import { compressImageFile, getDirectionsUrl, shareContent } from '@/lib/mobile-utils'
+import { compressImageFile, getDirectionsUrl, savePhotosToDevice, shareContent } from '@/lib/mobile-utils'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
 import { useModalViewportLock } from '@/hooks/useModalViewportLock'
 
@@ -123,13 +128,23 @@ export default function ActivityDetailsModal({
     const [commentToDelete, setCommentToDelete] = useState<ActivityComment | null>(null)
     const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
     const [openReactionPickerId, setOpenReactionPickerId] = useState<string | null>(null)
+    const [photoSelectMode, setPhotoSelectMode] = useState(false)
+    const [selectedPhotoUrls, setSelectedPhotoUrls] = useState<Set<string>>(new Set())
+    const [savingPhotos, setSavingPhotos] = useState(false)
+    const [photoLightboxIdx, setPhotoLightboxIdx] = useState<number | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const chatBottomRef = useRef<HTMLDivElement>(null)
+    const photoTouchStartX = useRef<number | null>(null)
     const isConfirmOpenRef = useRef<boolean>(false)
+    const isLightboxOpenRef = useRef<boolean>(false)
 
     useEffect(() => {
         isConfirmOpenRef.current = Boolean(commentToDelete)
     }, [commentToDelete])
+
+    useEffect(() => {
+        isLightboxOpenRef.current = photoLightboxIdx !== null
+    }, [photoLightboxIdx])
 
     useEffect(() => {
         setComments(activity.comments || [])
@@ -138,6 +153,9 @@ export default function ActivityDetailsModal({
     useEffect(() => {
         if (isOpen) {
             setActiveTab(initialTab || 'details')
+            setPhotoSelectMode(false)
+            setSelectedPhotoUrls(new Set())
+            setPhotoLightboxIdx(null)
         }
     }, [isOpen, initialTab, date, activityIndex])
 
@@ -147,8 +165,14 @@ export default function ActivityDetailsModal({
         if (!isOpen || typeof document === 'undefined') return
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !isConfirmOpenRef.current) {
-                onClose()
+            if (e.key === 'Escape') {
+                if (isLightboxOpenRef.current) {
+                    setPhotoLightboxIdx(null)
+                    return
+                }
+                if (!isConfirmOpenRef.current) {
+                    onClose()
+                }
             }
         }
         const handleWindowClick = () => {
@@ -258,6 +282,59 @@ export default function ActivityDetailsModal({
             toast.success('Photo removed')
         } catch {
             toast.error('Failed to remove photo')
+        }
+    }
+
+    const handleSavePhotos = async (urls: string[]) => {
+        if (savingPhotos || urls.length === 0) return
+        void triggerHaptic('light')
+        setSavingPhotos(true)
+        try {
+            const result = await savePhotosToDevice(
+                urls.map((url) => ({ url, label: activity.description }))
+            )
+            if (result.status === 'downloaded') {
+                void triggerHaptic('success')
+                toast.success(
+                    result.count === 1
+                        ? 'Photo saved to your device!'
+                        : `${result.count} photos saved to your device!`
+                )
+                if (photoSelectMode) {
+                    setPhotoSelectMode(false)
+                    setSelectedPhotoUrls(new Set())
+                }
+            } else if (result.status === 'shared') {
+                void triggerHaptic('success')
+                if (photoSelectMode) {
+                    setPhotoSelectMode(false)
+                    setSelectedPhotoUrls(new Set())
+                }
+            } else if (result.status === 'error') {
+                toast.error('Unable to save photo right now. Please try again.')
+            }
+        } finally {
+            setSavingPhotos(false)
+        }
+    }
+
+    const toggleSelectPhotoUrl = (url: string) => {
+        void triggerHaptic('light')
+        setSelectedPhotoUrls((prev) => {
+            const next = new Set(prev)
+            if (next.has(url)) next.delete(url)
+            else next.add(url)
+            return next
+        })
+    }
+
+    const handleToggleSelectAllPhotos = () => {
+        void triggerHaptic('light')
+        const allSelected = photos.length > 0 && photos.every((u) => selectedPhotoUrls.has(u))
+        if (allSelected) {
+            setSelectedPhotoUrls(new Set())
+        } else {
+            setSelectedPhotoUrls(new Set(photos))
         }
     }
 
@@ -939,53 +1016,180 @@ export default function ActivityDetailsModal({
 
                     {activeTab === 'photos' && (
                         <div className="space-y-4 animate-in slide-in-from-bottom-2 duration-300">
-                            <div className="flex items-center justify-between mb-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h3 className="text-sm font-bold text-gray-900 uppercase tracking-tight">Gallery</h3>
-                                {(isUserGoing || isAdminOrOwner) && (
-                                    <>
+                                <div className="flex items-center gap-2">
+                                    {photos.length > 0 && !photoSelectMode && (
                                         <button
-                                            onClick={() => fileInputRef.current?.click()}
-                                            disabled={uploading}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-sm"
+                                            type="button"
+                                            onClick={() => {
+                                                void triggerHaptic('light')
+                                                setPhotoSelectMode(true)
+                                                setSelectedPhotoUrls(new Set())
+                                            }}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors"
                                         >
-                                            {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                                            Upload Photos
+                                            <CheckSquare className="w-3.5 h-3.5" />
+                                            Select to Save
                                         </button>
-                                        <input
-                                            type="file"
-                                            ref={fileInputRef}
-                                            className="hidden"
-                                            multiple
-                                            accept="image/*"
-                                            onChange={handlePhotoUpload}
-                                        />
-                                    </>
-                                )}
+                                    )}
+                                    {(isUserGoing || isAdminOrOwner) && (
+                                        <>
+                                            <button
+                                                onClick={() => fileInputRef.current?.click()}
+                                                disabled={uploading}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-sm"
+                                            >
+                                                {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                                                Upload Photos
+                                            </button>
+                                            <input
+                                                type="file"
+                                                ref={fileInputRef}
+                                                className="hidden"
+                                                multiple
+                                                accept="image/*"
+                                                onChange={handlePhotoUpload}
+                                            />
+                                        </>
+                                    )}
+                                </div>
                             </div>
+
+                            {photoSelectMode && photos.length > 0 && (() => {
+                                const chosenUrls = photos.filter((u) => selectedPhotoUrls.has(u))
+                                const allSelected = chosenUrls.length === photos.length
+                                return (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2">
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleSelectAllPhotos}
+                                                className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 border border-indigo-200 hover:bg-indigo-100/50"
+                                            >
+                                                {allSelected ? 'Deselect All' : `Select All (${photos.length})`}
+                                            </button>
+                                            <span className="text-xs font-semibold text-indigo-900">
+                                                {chosenUrls.length} selected
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => void handleSavePhotos(chosenUrls)}
+                                                disabled={chosenUrls.length === 0 || savingPhotos}
+                                                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+                                            >
+                                                {savingPhotos ? (
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                ) : (
+                                                    <Download className="w-3.5 h-3.5" />
+                                                )}
+                                                <span>
+                                                    {savingPhotos
+                                                        ? 'Preparing...'
+                                                        : chosenUrls.length > 0
+                                                          ? `Save (${chosenUrls.length})`
+                                                          : 'Save'}
+                                                </span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPhotoSelectMode(false)
+                                                    setSelectedPhotoUrls(new Set())
+                                                }}
+                                                disabled={savingPhotos}
+                                                className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 border border-gray-200 hover:bg-gray-50"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    </div>
+                                )
+                            })()}
 
                             {photos.length > 0 ? (
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                    {photos.map((url, idx) => (
-                                        <div key={idx} className="group relative aspect-square rounded-xl overflow-hidden bg-gray-100 shadow-sm ring-1 ring-black/5">
-                                            <Image
-                                                src={url}
-                                                alt={`Activity photo ${idx + 1}`}
-                                                fill
-                                                sizes="(max-width: 640px) 50vw, 200px"
-                                                className="object-cover transition-transform group-hover:scale-110 duration-500"
-                                            />
-                                            {(isUserGoing || isAdminOrOwner) && (
+                                    {photos.map((url, idx) => {
+                                        const isSelected = selectedPhotoUrls.has(url)
+                                        return (
+                                            <div
+                                                key={`${url}-${idx}`}
+                                                className={`group relative aspect-square rounded-xl overflow-hidden bg-gray-100 shadow-sm transition-all ${
+                                                    photoSelectMode && isSelected
+                                                        ? 'ring-3 ring-indigo-600 ring-offset-2 scale-[0.98]'
+                                                        : 'ring-1 ring-black/5'
+                                                }`}
+                                            >
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRemovePhoto(url)}
-                                                    aria-label="Remove photo"
-                                                    className="absolute top-2 right-2 p-1.5 bg-black/60 backdrop-blur-md rounded-full text-white hover:bg-red-500 transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                    onClick={() => {
+                                                        if (photoSelectMode) {
+                                                            toggleSelectPhotoUrl(url)
+                                                        } else {
+                                                            void triggerHaptic('light')
+                                                            setPhotoLightboxIdx(idx)
+                                                        }
+                                                    }}
+                                                    className="relative w-full h-full cursor-pointer focus:outline-none"
+                                                    aria-label={`View activity photo ${idx + 1}`}
                                                 >
-                                                    <Trash2 className="w-4 h-4" />
+                                                    <Image
+                                                        src={url}
+                                                        alt={`Activity photo ${idx + 1}`}
+                                                        fill
+                                                        sizes="(max-width: 640px) 50vw, 200px"
+                                                        className="object-cover transition-transform group-hover:scale-105 duration-500"
+                                                    />
                                                 </button>
-                                            )}
-                                        </div>
-                                    ))}
+
+                                                {photoSelectMode ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleSelectPhotoUrl(url)}
+                                                        aria-label={isSelected ? 'Deselect photo' : 'Select photo'}
+                                                        className={`absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border-2 shadow-sm transition-all ${
+                                                            isSelected
+                                                                ? 'bg-indigo-600 border-white text-white'
+                                                                : 'bg-black/45 border-white/90 text-transparent hover:bg-black/60'
+                                                        }`}
+                                                    >
+                                                        <Check className="w-4 h-4 stroke-[3]" />
+                                                    </button>
+                                                ) : (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation()
+                                                                void handleSavePhotos([url])
+                                                            }}
+                                                            disabled={savingPhotos}
+                                                            aria-label="Save photo to device"
+                                                            title="Save photo"
+                                                            className="absolute top-2 left-2 p-1.5 bg-black/55 backdrop-blur-md rounded-full text-white hover:bg-indigo-600 transition-colors"
+                                                        >
+                                                            <Download className="w-4 h-4" />
+                                                        </button>
+                                                        {(isUserGoing || isAdminOrOwner) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation()
+                                                                    void handleRemovePhoto(url)
+                                                                }}
+                                                                aria-label="Remove photo"
+                                                                className="absolute top-2 right-2 p-1.5 bg-black/60 backdrop-blur-md rounded-full text-white hover:bg-red-500 transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </button>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        )
+                                    })}
                                 </div>
                             ) : (
                                 <div className="flex flex-col items-center justify-center py-16 text-center bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
@@ -1166,6 +1370,129 @@ export default function ActivityDetailsModal({
                 isDestructive={true}
                 isLoading={Boolean(deletingCommentId)}
             />
+
+            {/* Full-Screen Activity Photo Lightbox */}
+            {photoLightboxIdx !== null && photos[photoLightboxIdx] && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${activity.description} photo ${photoLightboxIdx + 1}`}
+                    style={{
+                        paddingTop: 'env(safe-area-inset-top)',
+                        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+                    }}
+                    className="fixed inset-0 z-[140] bg-black/95 flex flex-col justify-between"
+                    onTouchStart={(e) => {
+                        photoTouchStartX.current = e.touches[0]?.clientX ?? null
+                    }}
+                    onTouchEnd={(e) => {
+                        if (photoTouchStartX.current === null || photos.length <= 1) return
+                        const endX = e.changedTouches[0]?.clientX ?? photoTouchStartX.current
+                        const delta = endX - photoTouchStartX.current
+                        photoTouchStartX.current = null
+                        if (Math.abs(delta) > 50) {
+                            void triggerHaptic('light')
+                            if (delta > 0) {
+                                setPhotoLightboxIdx((photoLightboxIdx - 1 + photos.length) % photos.length)
+                            } else {
+                                setPhotoLightboxIdx((photoLightboxIdx + 1) % photos.length)
+                            }
+                        }
+                    }}
+                >
+                    <div className="flex items-center justify-between px-4 py-3 text-white gap-2">
+                        <div className="min-w-0 pr-2">
+                            <p className="text-sm font-semibold truncate">{activity.description}</p>
+                            <p className="text-xs text-white/60">
+                                {photoLightboxIdx + 1} of {photos.length}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => void handleSavePhotos([photos[photoLightboxIdx]])}
+                                disabled={savingPhotos}
+                                aria-label="Save photo to device"
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold transition-colors"
+                            >
+                                {savingPhotos ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                    <Download className="w-4 h-4" />
+                                )}
+                                <span>Save</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    void triggerHaptic('light')
+                                    const res = await shareContent({
+                                        title: activity.description,
+                                        text: `Trip photo from ${activity.description}`,
+                                        url: photos[photoLightboxIdx],
+                                    })
+                                    if (res === 'copied') {
+                                        void triggerHaptic('success')
+                                        toast.success('Photo link copied!')
+                                    }
+                                }}
+                                aria-label="Share photo link"
+                                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+                            >
+                                <Share2 className="w-5 h-5" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPhotoLightboxIdx(null)}
+                                aria-label="Close photo"
+                                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="relative flex-1 flex items-center justify-center px-4 overflow-hidden">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={photos[photoLightboxIdx]}
+                            alt={`${activity.description} photo ${photoLightboxIdx + 1}`}
+                            className="max-h-full max-w-full object-contain rounded-lg select-none"
+                        />
+
+                        {photos.length > 1 && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void triggerHaptic('light')
+                                        setPhotoLightboxIdx((photoLightboxIdx - 1 + photos.length) % photos.length)
+                                    }}
+                                    aria-label="Previous photo"
+                                    className="absolute left-3 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 transition-colors"
+                                >
+                                    <ChevronLeft className="w-6 h-6" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void triggerHaptic('light')
+                                        setPhotoLightboxIdx((photoLightboxIdx + 1) % photos.length)
+                                    }}
+                                    aria-label="Next photo"
+                                    className="absolute right-3 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 transition-colors"
+                                >
+                                    <ChevronRight className="w-6 h-6" />
+                                </button>
+                            </>
+                        )}
+                    </div>
+
+                    <div className="py-3 text-center text-xs text-white/50">
+                        {photos.length > 1 ? 'Swipe left or right to browse photos' : '\u00A0'}
+                    </div>
+                </div>
+            )}
         </div>,
         document.body
     )
