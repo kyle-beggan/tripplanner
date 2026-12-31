@@ -275,7 +275,7 @@ export default function ActivityDetailsModal({
             )
             if (oversizedVideo) {
                 toast.error(
-                    `"${oversizedVideo.name}" is over 100 MB. Please trim or compress long videos before uploading.`
+                    `"${oversizedVideo.name}" is over 50 MB. Please trim or compress long videos before uploading.`
                 )
                 return
             }

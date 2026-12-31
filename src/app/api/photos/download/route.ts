@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 
-const MAX_MEDIA_BYTES = 100 * 1024 * 1024
+const MAX_MEDIA_BYTES = 50 * 1024 * 1024
 
 function isAllowedPhotoUrl(rawUrl: string): URL | null {
     const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL']
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
         }
 
         const upstream = await fetch(safeUrl.toString(), {
-            signal: AbortSignal.timeout(45_000),
+            signal: AbortSignal.timeout(30_000),
         })
 
         if (!upstream.ok) {
@@ -64,12 +64,12 @@ export async function GET(request: Request) {
 
         const contentLength = Number(upstream.headers.get('content-length') || '0')
         if (contentLength > MAX_MEDIA_BYTES) {
-            return NextResponse.json({ error: 'File exceeds 100 MB download limit' }, { status: 413 })
+            return NextResponse.json({ error: 'File exceeds 50 MB download limit' }, { status: 413 })
         }
 
         const bytes = await upstream.arrayBuffer()
         if (bytes.byteLength > MAX_MEDIA_BYTES) {
-            return NextResponse.json({ error: 'File exceeds 100 MB download limit' }, { status: 413 })
+            return NextResponse.json({ error: 'File exceeds 50 MB download limit' }, { status: 413 })
         }
 
         const safeFilename = rawName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'trip-photo.jpg'
