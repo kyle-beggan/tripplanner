@@ -603,10 +603,10 @@ export default async function TripDetailsPage({ params }: PageProps) {
                     />
                 </section>
 
-                {/* Aggregate Photos Section */}
+                {/* Aggregate Photos & Videos Section */}
                 <CollapsibleSection
                     id="photos"
-                    title="Photos"
+                    title="Photos & Videos"
                     badge={allPhotos.length}
                     icon={<ImageIcon className="w-5 h-5 text-indigo-500" />}
                 >

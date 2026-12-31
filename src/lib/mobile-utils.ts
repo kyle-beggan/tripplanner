@@ -132,13 +132,27 @@ export interface SaveablePhoto {
     label?: string
 }
 
+export const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
+
+const VIDEO_EXT_REGEX = /\.(mp4|mov|m4v|webm|ogv|3gp|mkv)$/i
+
+export function isVideoUrl(url?: string | null): boolean {
+    if (!url) return false
+    const cleanPath = url.split('?')[0].split('#')[0]
+    return VIDEO_EXT_REGEX.test(cleanPath)
+}
+
+export function isVideoFile(file: File): boolean {
+    return file.type.startsWith('video/') || isVideoUrl(file.name)
+}
+
 function slugifyPhotoName(label?: string): string {
-    const cleaned = (label || 'lfg-photo')
+    const cleaned = (label || 'lfg-media')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 48)
-    return cleaned || 'lfg-photo'
+    return cleaned || 'lfg-media'
 }
 
 function extensionFromMime(mimeType: string, fallbackUrl: string): string {
@@ -148,16 +162,22 @@ function extensionFromMime(mimeType: string, fallbackUrl: string): string {
     if (normalized === 'image/gif') return 'gif'
     if (normalized === 'image/heic' || normalized === 'image/heif') return 'heic'
     if (normalized === 'image/jpeg' || normalized === 'image/jpg') return 'jpg'
-    const urlExt = fallbackUrl.split('?')[0].split('.').pop()?.toLowerCase()
-    if (urlExt && ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'].includes(urlExt)) {
+    if (normalized === 'video/mp4') return 'mp4'
+    if (normalized === 'video/quicktime') return 'mov'
+    if (normalized === 'video/webm') return 'webm'
+    if (normalized === 'video/x-m4v') return 'm4v'
+    if (normalized === 'video/3gpp') return '3gp'
+    const urlExt = fallbackUrl.split('?')[0].split('#')[0].split('.').pop()?.toLowerCase()
+    if (urlExt && ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'mp4', 'mov', 'm4v', 'webm', '3gp'].includes(urlExt)) {
         return urlExt === 'jpeg' ? 'jpg' : urlExt
     }
-    return 'jpg'
+    return isVideoUrl(fallbackUrl) ? 'mp4' : 'jpg'
 }
 
 async function fetchPhotoAsFile(photo: SaveablePhoto, index: number, total: number): Promise<File> {
     const baseName = slugifyPhotoName(photo.label)
     const suffix = total > 1 ? `-${index + 1}` : ''
+    const isVid = isVideoUrl(photo.url)
 
     let blob: Blob | null = null
 
@@ -166,7 +186,10 @@ async function fetchPhotoAsFile(photo: SaveablePhoto, index: number, total: numb
         const directRes = await fetch(photo.url, { mode: 'cors' })
         if (directRes.ok) {
             const candidate = await directRes.blob()
-            if (candidate.size > 0 && candidate.type.startsWith('image/')) {
+            if (
+                candidate.size > 0 &&
+                (candidate.type.startsWith('image/') || candidate.type.startsWith('video/'))
+            ) {
                 blob = candidate
             }
         }
@@ -175,15 +198,21 @@ async function fetchPhotoAsFile(photo: SaveablePhoto, index: number, total: numb
     }
 
     if (!blob) {
-        const proxyUrl = `/api/photos/download?url=${encodeURIComponent(photo.url)}&name=${encodeURIComponent(`${baseName}${suffix}.jpg`)}`
+        const fallbackExt = isVid ? 'mp4' : 'jpg'
+        const proxyUrl = `/api/photos/download?url=${encodeURIComponent(photo.url)}&name=${encodeURIComponent(`${baseName}${suffix}.${fallbackExt}`)}`
         const proxyRes = await fetch(proxyUrl)
         if (!proxyRes.ok) {
-            throw new Error('Could not fetch photo for saving')
+            throw new Error('Could not fetch media for saving')
         }
         blob = await proxyRes.blob()
     }
 
-    const mimeType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg'
+    const mimeType =
+        blob.type && (blob.type.startsWith('image/') || blob.type.startsWith('video/'))
+            ? blob.type
+            : isVid
+              ? 'video/mp4'
+              : 'image/jpeg'
     const ext = extensionFromMime(mimeType, photo.url)
     const filename = `${baseName}${suffix}.${ext}`
     return new File([blob], filename, { type: mimeType })

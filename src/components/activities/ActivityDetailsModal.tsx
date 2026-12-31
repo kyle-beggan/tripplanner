@@ -28,7 +28,9 @@ import {
     CheckSquare,
     ChevronLeft,
     ChevronRight,
-    Share2
+    Share2,
+    Play,
+    Film
 } from 'lucide-react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { useRouter } from 'next/navigation'
@@ -46,7 +48,15 @@ import {
     type ActivityComment,
 } from '@/app/trips/actions'
 import { notifyUnreadChanged, triggerHaptic } from '@/lib/native'
-import { compressImageFile, getDirectionsUrl, savePhotosToDevice, shareContent } from '@/lib/mobile-utils'
+import {
+    compressImageFile,
+    getDirectionsUrl,
+    isVideoFile,
+    isVideoUrl,
+    MAX_VIDEO_UPLOAD_BYTES,
+    savePhotosToDevice,
+    shareContent,
+} from '@/lib/mobile-utils'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
 import { useModalViewportLock } from '@/hooks/useModalViewportLock'
 
@@ -259,20 +269,48 @@ export default function ActivityDetailsModal({
             const files = event.target.files
             if (!files || files.length === 0) return
 
+            const fileList = Array.from(files)
+            const oversizedVideo = fileList.find(
+                (f) => isVideoFile(f) && f.size > MAX_VIDEO_UPLOAD_BYTES
+            )
+            if (oversizedVideo) {
+                toast.error(
+                    `"${oversizedVideo.name}" is over 50 MB. Please trim or compress long videos before uploading.`
+                )
+                return
+            }
+
             setUploading(true)
             const supabase = createClient()
-            const fileList = Array.from(files)
 
-            // Compress large mobile photos client-side, upload in parallel, then persist in a single DB update
+            let photoCount = 0
+            let videoCount = 0
+
+            // Compress large mobile photos client-side; upload videos directly, then persist in a single DB update
             const uploadedUrls = await Promise.all(
                 fileList.map(async (rawFile) => {
-                    const file = await compressImageFile(rawFile)
-                    const fileExt = file.name.split('.').pop() || 'jpg'
+                    const isVid = isVideoFile(rawFile)
+                    if (isVid) videoCount++
+                    else photoCount++
+
+                    const file = isVid ? rawFile : await compressImageFile(rawFile)
+                    const fallbackExt = isVid ? 'mp4' : 'jpg'
+                    const fileExt = (file.name.split('.').pop() || fallbackExt).toLowerCase()
                     const filePath = `${tripId}/${date}/${activityIndex}-${crypto.randomUUID()}.${fileExt}`
+
+                    const contentType =
+                        file.type ||
+                        (isVid
+                            ? fileExt === 'mov'
+                                ? 'video/quicktime'
+                                : fileExt === 'webm'
+                                  ? 'video/webm'
+                                  : 'video/mp4'
+                            : 'image/jpeg')
 
                     const { error: uploadError } = await supabase.storage
                         .from('activity-photos')
-                        .upload(filePath, file, { contentType: file.type || 'image/jpeg' })
+                        .upload(filePath, file, { contentType })
 
                     if (uploadError) throw uploadError
 
@@ -285,15 +323,25 @@ export default function ActivityDetailsModal({
             if (validUrls.length > 0) {
                 const res = await addActivityPhotos(tripId, legIndex, date, activityIndex, validUrls)
                 if (!res.success) {
-                    throw new Error(res.message || 'Failed to save uploaded photos')
+                    throw new Error(res.message || 'Failed to save uploaded media')
                 }
             }
 
             void triggerHaptic('success')
-            toast.success(`Successfully uploaded ${fileList.length} photo${fileList.length > 1 ? 's' : ''}`)
+            const parts: string[] = []
+            if (photoCount > 0) parts.push(`${photoCount} photo${photoCount > 1 ? 's' : ''}`)
+            if (videoCount > 0) parts.push(`${videoCount} video${videoCount > 1 ? 's' : ''}`)
+            toast.success(`Successfully uploaded ${parts.join(' and ') || 'media'}`)
         } catch (error: any) {
             console.error('Upload error:', error)
-            toast.error(error.message || 'Failed to upload photos')
+            const msg = String(error?.message || '')
+            if (msg.toLowerCase().includes('mime type') && msg.toLowerCase().includes('not supported')) {
+                toast.error(
+                    'Video MIME type is blocked by your Supabase storage bucket. Allow video/* in Supabase Storage → activity-photos settings.'
+                )
+            } else {
+                toast.error(msg || 'Failed to upload media')
+            }
         } finally {
             setUploading(false)
             if (fileInputRef.current) fileInputRef.current.value = ''
@@ -1041,7 +1089,7 @@ export default function ActivityDetailsModal({
                     {activeTab === 'photos' && (
                         <div className="space-y-4 animate-in slide-in-from-bottom-2 duration-300">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-tight">Gallery</h3>
+                                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-tight">Photos &amp; Videos</h3>
                                 <div className="flex items-center gap-2">
                                     {photos.length > 0 && !photoSelectMode && (
                                         <button
@@ -1065,14 +1113,14 @@ export default function ActivityDetailsModal({
                                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-sm"
                                             >
                                                 {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                                                Upload Photos
+                                                Upload Media
                                             </button>
                                             <input
                                                 type="file"
                                                 ref={fileInputRef}
                                                 className="hidden"
                                                 multiple
-                                                accept="image/*"
+                                                accept="image/*,video/*"
                                                 onChange={handlePhotoUpload}
                                             />
                                         </>
@@ -1137,10 +1185,11 @@ export default function ActivityDetailsModal({
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                     {photos.map((url, idx) => {
                                         const isSelected = selectedPhotoUrls.has(url)
+                                        const isVid = isVideoUrl(url)
                                         return (
                                             <div
                                                 key={`${url}-${idx}`}
-                                                className={`group relative aspect-square rounded-xl overflow-hidden bg-gray-100 shadow-sm transition-all ${
+                                                className={`group relative aspect-square rounded-xl overflow-hidden bg-gray-900 shadow-sm transition-all ${
                                                     photoSelectMode && isSelected
                                                         ? 'ring-3 ring-indigo-600 ring-offset-2 scale-[0.98]'
                                                         : 'ring-1 ring-black/5'
@@ -1157,15 +1206,36 @@ export default function ActivityDetailsModal({
                                                         }
                                                     }}
                                                     className="relative w-full h-full cursor-pointer focus:outline-none"
-                                                    aria-label={`View activity photo ${idx + 1}`}
+                                                    aria-label={`View activity ${isVid ? 'video' : 'photo'} ${idx + 1}`}
                                                 >
-                                                    <Image
-                                                        src={url}
-                                                        alt={`Activity photo ${idx + 1}`}
-                                                        fill
-                                                        sizes="(max-width: 640px) 50vw, 200px"
-                                                        className="object-cover transition-transform group-hover:scale-105 duration-500"
-                                                    />
+                                                    {isVid ? (
+                                                        <>
+                                                            <video
+                                                                src={`${url}#t=0.1`}
+                                                                muted
+                                                                playsInline
+                                                                preload="metadata"
+                                                                className="h-full w-full object-cover"
+                                                            />
+                                                            <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition-colors">
+                                                                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/65 backdrop-blur-sm text-white shadow-lg ring-2 ring-white/80">
+                                                                    <Play className="w-5 h-5 fill-white ml-0.5" />
+                                                                </span>
+                                                            </div>
+                                                            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-sm px-2 py-0.5 text-[10px] font-bold text-white">
+                                                                <Film className="w-3 h-3" />
+                                                                Video
+                                                            </span>
+                                                        </>
+                                                    ) : (
+                                                        <Image
+                                                            src={url}
+                                                            alt={`Activity photo ${idx + 1}`}
+                                                            fill
+                                                            sizes="(max-width: 640px) 50vw, 200px"
+                                                            className="object-cover transition-transform group-hover:scale-105 duration-500"
+                                                        />
+                                                    )}
                                                 </button>
 
                                                 {photoSelectMode ? (
@@ -1477,12 +1547,23 @@ export default function ActivityDetailsModal({
                     </div>
 
                     <div className="relative flex-1 flex items-center justify-center px-4 overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                            src={photos[photoLightboxIdx]}
-                            alt={`${activity.description} photo ${photoLightboxIdx + 1}`}
-                            className="max-h-full max-w-full object-contain rounded-lg select-none"
-                        />
+                        {isVideoUrl(photos[photoLightboxIdx]) ? (
+                            <video
+                                key={photos[photoLightboxIdx]}
+                                src={photos[photoLightboxIdx]}
+                                controls
+                                playsInline
+                                autoPlay
+                                className="max-h-[76dvh] max-w-full rounded-lg bg-black shadow-2xl"
+                            />
+                        ) : (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                                src={photos[photoLightboxIdx]}
+                                alt={`${activity.description} photo ${photoLightboxIdx + 1}`}
+                                className="max-h-full max-w-full object-contain rounded-lg select-none"
+                            />
+                        )}
 
                         {photos.length > 1 && (
                             <>

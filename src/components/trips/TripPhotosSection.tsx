@@ -15,10 +15,12 @@ import {
     CheckSquare,
     Check,
     Loader2,
+    Play,
+    Film,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { triggerHaptic } from '@/lib/native'
-import { savePhotosToDevice, shareContent } from '@/lib/mobile-utils'
+import { isVideoUrl, savePhotosToDevice, shareContent } from '@/lib/mobile-utils'
 import { useModalViewportLock } from '@/hooks/useModalViewportLock'
 
 interface Photo {
@@ -127,15 +129,15 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
                 void triggerHaptic('success')
                 toast.success(
                     result.count === 1
-                        ? 'Photo saved to your device!'
-                        : `${result.count} photos saved to your device!`
+                        ? 'Saved to your device!'
+                        : `${result.count} items saved to your device!`
                 )
                 if (selectMode) exitSelectMode()
             } else if (result.status === 'shared') {
                 void triggerHaptic('success')
                 if (selectMode) exitSelectMode()
             } else if (result.status === 'error') {
-                toast.error('Unable to save photo right now. Please try again.')
+                toast.error('Unable to save right now. Please try again.')
             }
         } finally {
             setSaving(false)
@@ -199,7 +201,7 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
                         }}
                         className="block w-full sm:w-72 rounded-xl border-gray-200 text-sm font-medium focus:border-indigo-500 focus:ring-indigo-500 bg-gray-50/50 transition-all cursor-pointer"
                     >
-                        <option value="all">All Trip Photos ({photos.length})</option>
+                        <option value="all">All Photos &amp; Videos ({photos.length})</option>
                         {activityCounts.map(([act, count]) => (
                             <option key={act} value={act}>
                                 {act} ({count})
@@ -276,10 +278,11 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
                     {filteredPhotos.map((photo, idx) => {
                         const isSelected = selectedUrls.has(photo.url)
+                        const isVid = isVideoUrl(photo.url)
                         return (
                             <div
                                 key={`${photo.url}-${idx}`}
-                                className={`group relative aspect-square rounded-2xl overflow-hidden bg-gray-100 shadow-sm transition-all duration-300 ${
+                                className={`group relative aspect-square rounded-2xl overflow-hidden bg-gray-900 shadow-sm transition-all duration-300 ${
                                     selectMode && isSelected
                                         ? 'ring-3 ring-indigo-600 ring-offset-2 scale-[0.98]'
                                         : 'ring-1 ring-black/5 hover:shadow-xl'
@@ -297,18 +300,43 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
                                     }}
                                     className="relative w-full h-full text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                 >
-                                    <Image
-                                        src={photo.url}
-                                        alt={photo.activityName}
-                                        fill
-                                        sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, (max-width: 1280px) 20vw, 17vw"
-                                        className="object-cover transition-transform group-hover:scale-105 duration-500"
-                                    />
-                                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-3.5">
+                                    {isVid ? (
+                                        <>
+                                            <video
+                                                src={`${photo.url}#t=0.1`}
+                                                muted
+                                                playsInline
+                                                preload="metadata"
+                                                className="h-full w-full object-cover"
+                                            />
+                                            <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition-colors">
+                                                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/65 backdrop-blur-sm text-white shadow-lg ring-2 ring-white/80">
+                                                    <Play className="w-5 h-5 fill-white ml-0.5" />
+                                                </span>
+                                            </div>
+                                            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-sm px-2 py-0.5 text-[10px] font-bold text-white">
+                                                <Film className="w-3 h-3" />
+                                                Video
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <Image
+                                            src={photo.url}
+                                            alt={photo.activityName}
+                                            fill
+                                            sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, (max-width: 1280px) 20vw, 17vw"
+                                            className="object-cover transition-transform group-hover:scale-105 duration-500"
+                                        />
+                                    )}
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-3.5 pointer-events-none">
                                         <div className="flex items-center gap-1.5 mb-0.5">
-                                            <Camera className="w-3 h-3 text-indigo-300" />
+                                            {isVid ? (
+                                                <Film className="w-3 h-3 text-indigo-300" />
+                                            ) : (
+                                                <Camera className="w-3 h-3 text-indigo-300" />
+                                            )}
                                             <span className="text-[10px] font-bold text-indigo-200 uppercase tracking-widest">
-                                                Activity
+                                                {isVid ? 'Video' : 'Activity'}
                                             </span>
                                         </div>
                                         <p className="text-xs sm:text-sm font-bold text-white tracking-tight line-clamp-2 leading-tight">
@@ -431,12 +459,23 @@ export default function TripPhotosSection({ photos }: TripPhotosSectionProps) {
                         </div>
 
                         <div className="relative flex-1 flex items-center justify-center px-4 overflow-hidden">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                                src={activePhoto.url}
-                                alt={activePhoto.activityName}
-                                className="max-h-full max-w-full object-contain rounded-lg select-none"
-                            />
+                            {isVideoUrl(activePhoto.url) ? (
+                                <video
+                                    key={activePhoto.url}
+                                    src={activePhoto.url}
+                                    controls
+                                    playsInline
+                                    autoPlay
+                                    className="max-h-[76dvh] max-w-full rounded-lg bg-black shadow-2xl"
+                                />
+                            ) : (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                    src={activePhoto.url}
+                                    alt={activePhoto.activityName}
+                                    className="max-h-full max-w-full object-contain rounded-lg select-none"
+                                />
+                            )}
 
                             {filteredPhotos.length > 1 && (
                                 <>
