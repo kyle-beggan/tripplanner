@@ -9,6 +9,7 @@ import {
     notifyUsersForActivity,
     notifyUsersForActivityComment,
 } from '@/lib/notifications'
+import type { TripPlaylistLinks, TripPlaylistSong } from '@/lib/playlist-types'
 
 export interface ActivityComment {
     id: string
@@ -1810,5 +1811,321 @@ export async function completeWalkthrough() {
     }
 
     return { success: true }
+}
+
+function normalizeOptionalUrl(raw?: string | null): string | null {
+    const trimmed = raw?.trim()
+    if (!trimmed) return null
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    try {
+        const parsed = new URL(candidate)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+        return parsed.toString()
+    } catch {
+        return null
+    }
+}
+
+export async function addTripPlaylistSong(
+    tripId: string,
+    input: {
+        title: string
+        artist: string
+        album?: string | null
+        artwork_url?: string | null
+        preview_url?: string | null
+        duration_ms?: number | null
+        apple_music_url?: string | null
+        spotify_url?: string | null
+        is_music_night: boolean
+        note?: string | null
+    }
+): Promise<{ success: boolean; message?: string; song?: TripPlaylistSong }> {
+    const title = input.title?.trim()
+    const artist = input.artist?.trim()
+    if (!title || !artist) {
+        return { success: false, message: 'Please provide both a song title and artist.' }
+    }
+
+    const { supabase, user, profile, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, name, start_date, end_date, locations',
+        includeProfile: true,
+        includeParticipant: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+    if (!isOwner && !isAdmin && !isGoing) {
+        return { success: false, message: 'You must RSVP "I\'m in" to nominate songs for this trip.' }
+    }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    if (locations.length === 0) {
+        locations.push({
+            name: trip.name || 'Trip',
+            start_date: trip.start_date || null,
+            end_date: trip.end_date || null,
+            activities: [],
+            playlist: [],
+        })
+    }
+
+    const existingSongs: TripPlaylistSong[] = Array.isArray(locations[0].playlist)
+        ? [...locations[0].playlist]
+        : []
+
+    const normTitle = title.toLowerCase()
+    const normArtist = artist.toLowerCase()
+    const duplicate = existingSongs.find(
+        (s) => s.title.toLowerCase().trim() === normTitle && s.artist.toLowerCase().trim() === normArtist
+    )
+    if (duplicate) {
+        return {
+            success: false,
+            message: `"${duplicate.title}" by ${duplicate.artist} is already on the playlist! Upvote it or toggle Music Night on its card.`,
+        }
+    }
+
+    const addedByName =
+        profile?.full_name ||
+        profile?.first_name ||
+        profile?.username ||
+        user.email?.split('@')[0] ||
+        'Traveler'
+
+    const newSong: TripPlaylistSong = {
+        id: crypto.randomUUID(),
+        title: title.slice(0, 160),
+        artist: artist.slice(0, 160),
+        album: input.album?.trim().slice(0, 160) || null,
+        artwork_url: normalizeOptionalUrl(input.artwork_url),
+        preview_url: normalizeOptionalUrl(input.preview_url),
+        duration_ms: typeof input.duration_ms === 'number' && input.duration_ms > 0 ? input.duration_ms : null,
+        apple_music_url: normalizeOptionalUrl(input.apple_music_url),
+        spotify_url: normalizeOptionalUrl(input.spotify_url),
+        is_music_night: Boolean(input.is_music_night),
+        is_played: false,
+        note: input.note?.trim().slice(0, 240) || null,
+        added_by: user.id,
+        added_by_name: addedByName,
+        added_by_avatar: profile?.avatar_url || null,
+        upvotes: [user.id],
+        created_at: new Date().toISOString(),
+    }
+
+    locations[0] = {
+        ...locations[0],
+        playlist: [newSong, ...existingSongs],
+    }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true, song: newSong }
+}
+
+export async function toggleTripPlaylistSongUpvote(
+    tripId: string,
+    songId: string
+): Promise<{ success: boolean; message?: string; upvotes?: string[] }> {
+    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+        includeParticipant: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+    if (!isOwner && !isAdmin && !isGoing) {
+        return { success: false, message: 'You must RSVP "I\'m in" to vote on songs.' }
+    }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const songs: TripPlaylistSong[] = Array.isArray(locations[0]?.playlist)
+        ? [...locations[0].playlist]
+        : []
+
+    const idx = songs.findIndex((s) => s.id === songId)
+    if (idx === -1) return { success: false, message: 'Song not found.' }
+
+    const currentUpvotes = Array.isArray(songs[idx].upvotes) ? [...songs[idx].upvotes] : []
+    const existingIdx = currentUpvotes.indexOf(user.id)
+    if (existingIdx >= 0) {
+        currentUpvotes.splice(existingIdx, 1)
+    } else {
+        currentUpvotes.push(user.id)
+    }
+
+    songs[idx] = { ...songs[idx], upvotes: currentUpvotes }
+    locations[0] = { ...locations[0], playlist: songs }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true, upvotes: currentUpvotes }
+}
+
+export async function updateTripPlaylistSong(
+    tripId: string,
+    songId: string,
+    updates: {
+        is_music_night?: boolean
+        is_played?: boolean
+        note?: string | null
+    }
+): Promise<{ success: boolean; message?: string; song?: TripPlaylistSong }> {
+    const { supabase, user, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+        includeParticipant: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+    if (!isOwner && !isAdmin && !isGoing) {
+        return { success: false, message: 'You must RSVP "I\'m in" to update playlist songs.' }
+    }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const songs: TripPlaylistSong[] = Array.isArray(locations[0]?.playlist)
+        ? [...locations[0].playlist]
+        : []
+
+    const idx = songs.findIndex((s) => s.id === songId)
+    if (idx === -1) return { success: false, message: 'Song not found.' }
+
+    const song = songs[idx]
+    const nextSong: TripPlaylistSong = {
+        ...song,
+        ...(typeof updates.is_music_night === 'boolean' ? { is_music_night: updates.is_music_night } : {}),
+        ...(typeof updates.is_played === 'boolean' ? { is_played: updates.is_played } : {}),
+        ...(updates.note !== undefined && (isOwner || isAdmin || song.added_by === user.id)
+            ? { note: updates.note?.trim().slice(0, 240) || null }
+            : {}),
+    }
+
+    songs[idx] = nextSong
+    locations[0] = { ...locations[0], playlist: songs }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true, song: nextSong }
+}
+
+export async function removeTripPlaylistSong(
+    tripId: string,
+    songId: string
+): Promise<{ success: boolean; message?: string }> {
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    const songs: TripPlaylistSong[] = Array.isArray(locations[0]?.playlist)
+        ? [...locations[0].playlist]
+        : []
+
+    const match = songs.find((s) => s.id === songId)
+    if (!match) return { success: false, message: 'Song not found.' }
+
+    if (!isOwner && !isAdmin && match.added_by !== user.id) {
+        return { success: false, message: 'You can only remove songs you nominated.' }
+    }
+
+    locations[0] = {
+        ...locations[0],
+        playlist: songs.filter((s) => s.id !== songId),
+    }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true }
+}
+
+export async function updateTripPlaylistLinks(
+    tripId: string,
+    links: TripPlaylistLinks
+): Promise<{ success: boolean; message?: string; links?: TripPlaylistLinks }> {
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, name, start_date, end_date, locations',
+        includeProfile: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+    if (!isOwner && !isAdmin) {
+        return { success: false, message: 'Only the trip host or admins can update playlist links.' }
+    }
+
+    const spotifyUrl = links.spotify_url?.trim() ? normalizeOptionalUrl(links.spotify_url) : null
+    const appleMusicUrl = links.apple_music_url?.trim() ? normalizeOptionalUrl(links.apple_music_url) : null
+
+    if (links.spotify_url?.trim() && !spotifyUrl) {
+        return { success: false, message: 'Please enter a valid Spotify playlist URL.' }
+    }
+    if (links.apple_music_url?.trim() && !appleMusicUrl) {
+        return { success: false, message: 'Please enter a valid Apple Music playlist URL.' }
+    }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    if (locations.length === 0) {
+        locations.push({
+            name: trip.name || 'Trip',
+            start_date: trip.start_date || null,
+            end_date: trip.end_date || null,
+            activities: [],
+        })
+    }
+
+    const nextLinks: TripPlaylistLinks = {
+        spotify_url: spotifyUrl,
+        apple_music_url: appleMusicUrl,
+    }
+
+    locations[0] = {
+        ...locations[0],
+        playlist_links: nextLinks,
+    }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true, links: nextLinks }
 }
 

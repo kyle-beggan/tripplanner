@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bell, CalendarPlus, CheckCheck, Clock, MessageCircle, Pencil, Trash2, X } from 'lucide-react'
+import { Bell, CalendarPlus, CheckCheck, Clock, MessageCircle, MessageSquare, Pencil, Trash2, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
@@ -11,7 +11,7 @@ import { isNativeApp, notifyUnreadChanged, syncAppBadge, triggerHaptic, UNREAD_C
 interface NotificationItem {
     id: string
     trip_id: string | null
-    type: 'activity_added' | 'activity_updated' | 'activity_reminder' | 'trip_chat'
+    type: 'activity_added' | 'activity_updated' | 'activity_reminder' | 'trip_chat' | 'feedback_comment'
     title: string
     body: string
     url: string | null
@@ -282,8 +282,15 @@ export default function NotificationBell({ userId }: { userId?: string }) {
         }
     }
 
-    const renderIcon = (type: NotificationItem['type']) => {
-        switch (type) {
+    const renderIcon = (item: NotificationItem) => {
+        if (item.type === 'feedback_comment' || item.url?.startsWith('/feedback')) {
+            return (
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+                    <MessageSquare className="h-4 w-4" />
+                </div>
+            )
+        }
+        switch (item.type) {
             case 'activity_added':
                 return (
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600">
@@ -379,7 +386,7 @@ export default function NotificationBell({ userId }: { userId?: string }) {
                                         onClick={() => void handleItemClick(item)}
                                         className="flex-1 min-w-0 text-left px-4 py-3 flex items-start gap-3"
                                     >
-                                        {renderIcon(item.type)}
+                                        {renderIcon(item)}
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center justify-between gap-2">
                                                 <p className="text-xs font-bold text-gray-900 truncate">

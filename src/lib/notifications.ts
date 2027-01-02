@@ -87,7 +87,7 @@ export function isFirebaseAdminConfigured(): boolean {
     return getFirebaseApp() !== null
 }
 
-export type NotificationKind = ActivityEmailKind | 'trip_chat'
+export type NotificationKind = ActivityEmailKind | 'trip_chat' | 'feedback_comment'
 
 const INVALID_TOKEN_CODES = new Set([
     'messaging/registration-token-not-registered',
@@ -102,7 +102,8 @@ export async function sendPushToUsers(
         body: string
         url: string
         type: NotificationKind
-        tripId: string
+        tripId?: string
+        threadId?: string
     }
 ): Promise<{ sentCount: number; failCount: number; errors: string[] }> {
     const app = getFirebaseApp()
@@ -163,7 +164,7 @@ export async function sendPushToUsers(
             data: {
                 url: payload.url,
                 type: payload.type,
-                tripId: payload.tripId,
+                tripId: payload.tripId || '',
                 title: payload.title,
                 subtitle: payload.subtitle || '',
                 badge: String(badgeCount),
@@ -182,7 +183,7 @@ export async function sendPushToUsers(
                         },
                         badge: badgeCount,
                         sound: 'default',
-                        'thread-id': `trip-${payload.tripId}`,
+                        'thread-id': payload.threadId || (payload.tripId ? `trip-${payload.tripId}` : 'lfg-alerts'),
                     },
                 },
             },
@@ -527,6 +528,75 @@ export async function notifyUsersForActivityComment(
         tripId: params.tripId,
     }).catch((err) => {
         console.error('[Notifications] Activity comment push error:', err)
+        return { sentCount: 0, failCount: 0 }
+    })
+
+    return {
+        inAppCount,
+        pushSent: pushResult.sentCount,
+    }
+}
+
+export interface FeedbackCommentNotificationParams {
+    recipientUserIds: string[]
+    feedbackId: string
+    feedbackTitle: string
+    senderName: string
+    commentPreview: string
+}
+
+/**
+ * Fans out a feedback comment notification to the feedback submitter and admins
+ * via phone push (APNs/FCM) + in-app notification inbox (no email).
+ */
+export async function notifyUsersForFeedbackComment(
+    params: FeedbackCommentNotificationParams
+): Promise<{ inAppCount: number; pushSent: number }> {
+    const uniqueRecipients = Array.from(new Set(params.recipientUserIds.filter(Boolean)))
+    if (uniqueRecipients.length === 0) {
+        return { inAppCount: 0, pushSent: 0 }
+    }
+
+    const admin = getAdminSupabase()
+    if (!admin) {
+        console.warn('[Notifications] SUPABASE_SERVICE_ROLE_KEY not configured; skipping feedback comment notification fan-out.')
+        return { inAppCount: 0, pushSent: 0 }
+    }
+
+    const relativeUrl = `/feedback/${params.feedbackId}`
+    const trimmedPreview = params.commentPreview.trim()
+    const body = trimmedPreview.length > 140 ? `${trimmedPreview.slice(0, 137)}...` : trimmedPreview
+    const title = `${params.senderName} on "${params.feedbackTitle}"`
+
+    let inAppCount = 0
+    try {
+        const rows = uniqueRecipients.map((uid) => ({
+            user_id: uid,
+            trip_id: null,
+            type: 'trip_chat' as const,
+            title,
+            body,
+            url: relativeUrl,
+        }))
+        const { error: insertError } = await admin.from('notifications').insert(rows)
+        if (insertError) {
+            console.error('[Notifications] Failed to insert feedback comment in-app notifications:', insertError)
+        } else {
+            inAppCount = rows.length
+        }
+    } catch (err) {
+        console.error('[Notifications] Feedback comment in-app insert exception:', err)
+    }
+
+    const pushResult = await sendPushToUsers(uniqueRecipients, {
+        title: `${params.senderName} • Feedback`,
+        subtitle: params.feedbackTitle,
+        body,
+        url: relativeUrl,
+        type: 'feedback_comment',
+        threadId: `feedback-${params.feedbackId}`,
+    }).catch((err) => {
+        console.error('[Notifications] Feedback comment push error:', err)
         return { sentCount: 0, failCount: 0 }
     })
 

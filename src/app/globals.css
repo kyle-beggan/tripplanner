@@ -114,3 +114,12 @@
 body[data-modal-open='true'] [data-bottom-tab-bar] {
     display: none !important;
 }
+
+/* Prevent scroll chaining behind native modal <dialog> elements */
+dialog:modal {
+    overscroll-behavior: contain;
+}
+dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+}

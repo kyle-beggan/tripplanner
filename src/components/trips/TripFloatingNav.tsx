@@ -5,6 +5,7 @@ import {
     DollarSign,
     Calendar,
     ImageIcon,
+    Music,
     Users,
     UserX,
 } from 'lucide-react'
@@ -39,6 +40,12 @@ const BASE_NAV_ITEMS: NavItem[] = [
         label: 'Photos',
         shortLabel: 'Photos',
         icon: <ImageIcon className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
+    },
+    {
+        id: 'playlist',
+        label: 'Trip Playlist',
+        shortLabel: 'Music',
+        icon: <Music className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />,
     },
     {
         id: 'whos-coming',
@@ -100,7 +107,7 @@ export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNa
                 id="walkthrough-nav"
                 className="sm:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80 print:hidden"
             >
-                <div className={`grid ${navItems.length === 5 ? 'grid-cols-5' : 'grid-cols-4'} items-center gap-1 px-2 py-1.5`}>
+                <div className="flex items-center gap-1 px-1.5 py-1.5">
                     {navItems.map((item) => {
                         const isActive = activeId === item.id
                         return (
@@ -108,18 +115,14 @@ export default function TripFloatingNav({ hasNotComing = false }: TripFloatingNa
                                 key={item.id}
                                 type="button"
                                 onClick={() => handleNavClick(item.id)}
-                                className={`min-w-0 inline-flex items-center justify-center rounded-full font-bold transition-all active:scale-95 whitespace-nowrap ${
-                                    navItems.length === 5
-                                        ? 'flex-col gap-0.5 px-1 py-1 text-[10px] leading-tight'
-                                        : 'gap-1 px-1.5 py-1.5 text-[11px] leading-none'
-                                } ${
+                                className={`flex-1 min-w-0 inline-flex flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px] leading-tight font-bold transition-all active:scale-95 whitespace-nowrap ${
                                     isActive
                                         ? 'bg-indigo-600 text-white shadow-xs'
                                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200/80'
                                 }`}
                             >
                                 {item.icon}
-                                <span className="truncate">{item.shortLabel}</span>
+                                <span className="truncate max-w-full">{item.shortLabel}</span>
                             </button>
                         )
                     })}

@@ -3,7 +3,7 @@ import { getUserProfile } from '@/utils/get-user-profile'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { Calendar, ArrowLeft, User, Users, ImageIcon, PlaneLanding, PlaneTakeoff } from 'lucide-react'
+import { Calendar, ArrowLeft, User, Users, ImageIcon, Music, PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { format, differenceInDays } from 'date-fns'
 import TripRSVPButton from '@/components/trips/TripRSVPButton'
 import TripLegs from '@/components/trips/TripLegs'
@@ -13,6 +13,8 @@ import FlightEstimateCard from '@/components/trips/FlightEstimateCard'
 import TripJoinAllButton from '@/components/trips/TripJoinAllButton'
 import CollapsibleSection from '@/components/ui/CollapsibleSection'
 import TripPhotosSection from '@/components/trips/TripPhotosSection'
+import TripPlaylistSection from '@/components/trips/TripPlaylistSection'
+import type { TripPlaylistLinks, TripPlaylistSong } from '@/lib/playlist-types'
 import TripDetailsSection from '@/components/trips/TripDetailsSection'
 import LiveTripStatus from '@/components/trips/LiveTripStatus'
 import TripHeaderGoingButton from '@/components/trips/TripHeaderGoingButton'
@@ -52,6 +54,8 @@ interface TripLeg {
     schedule?: DailySchedule[]
     lodging?: Lodging[]
     photos?: Array<string | TripPhotoEntry>
+    playlist?: TripPlaylistSong[]
+    playlist_links?: TripPlaylistLinks
 }
 
 interface Lodging {
@@ -256,6 +260,9 @@ export default async function TripDetailsPage({ params }: PageProps) {
     let totalActivities = 0
     let joinedActivities = 0
     const allPhotos: { url: string; activityName: string; isTripPhoto?: boolean; uploadedBy?: string | null }[] = []
+    const playlistSongs: TripPlaylistSong[] = Array.isArray(legs[0]?.playlist) ? legs[0].playlist : []
+    const playlistLinks: TripPlaylistLinks | null = legs[0]?.playlist_links || null
+    const musicNightCount = playlistSongs.filter((s) => s.is_music_night).length
     let currentActivity: (ScheduledActivity & { legIndex?: number; dayDate?: string }) | null = null
     let nextActivity: (ScheduledActivity & { legIndex?: number; dayDate?: string }) | null = null
     let foundLiveDay = false
@@ -636,6 +643,29 @@ export default async function TripDetailsPage({ params }: PageProps) {
                         photos={allPhotos}
                         tripId={trip.id}
                         canUpload={Boolean(user && (isUserGoing || isEditable))}
+                        currentUserId={user?.id}
+                        isAdminOrOwner={isEditable}
+                    />
+                </CollapsibleSection>
+
+                {/* Trip Playlist & Music Night Section */}
+                <CollapsibleSection
+                    id="playlist"
+                    title="Trip Playlist"
+                    badge={
+                        musicNightCount > 0
+                            ? `${playlistSongs.length} • ${musicNightCount} Music Night`
+                            : playlistSongs.length
+                    }
+                    icon={<Music className="w-5 h-5 text-indigo-500" />}
+                >
+                    <TripPlaylistSection
+                        tripId={trip.id}
+                        tripName={trip.name}
+                        initialSongs={playlistSongs}
+                        initialLinks={playlistLinks}
+                        canContribute={Boolean(user && (isUserGoing || isEditable))}
+                        canEditLinks={isOwner || isAdmin}
                         currentUserId={user?.id}
                         isAdminOrOwner={isEditable}
                     />

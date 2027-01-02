@@ -3,6 +3,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { getAdminSupabase, notifyUsersForFeedbackComment } from '@/lib/notifications'
 
 export type FeedbackType = 'bug' | 'feature_request' | 'general'
 export type FeedbackStatus = 'open' | 'in_progress' | 'closed'
@@ -142,17 +143,77 @@ export async function createComment(feedbackId: string, content: string) {
         return { error: 'You must be logged in to comment' }
     }
 
+    const trimmed = content.trim()
+    if (!trimmed) {
+        return { error: 'Comment cannot be empty' }
+    }
+
     const { error } = await supabase
         .from('feedback_comments')
         .insert({
             feedback_id: feedbackId,
             user_id: user.id,
-            content
+            content: trimmed
         })
 
     if (error) {
         console.error('Error creating comment:', error)
         return { error: 'Failed to post comment' }
+    }
+
+    // Notify the original feedback submitter and all admins on their mobile device (excluding the commenter)
+    try {
+        const lookupClient = getAdminSupabase() || supabase
+        const [
+            { data: feedback },
+            { data: adminProfiles },
+            { data: commenterProfile },
+        ] = await Promise.all([
+            lookupClient
+                .from('feedback')
+                .select('id, user_id, title')
+                .eq('id', feedbackId)
+                .single(),
+            lookupClient
+                .from('profiles')
+                .select('id, status')
+                .eq('role', 'admin'),
+            lookupClient
+                .from('profiles')
+                .select('full_name, first_name, last_name, username')
+                .eq('id', user.id)
+                .single(),
+        ])
+
+        const recipientIds = new Set<string>()
+        if (feedback?.user_id) {
+            recipientIds.add(feedback.user_id as string)
+        }
+        for (const adminProfile of adminProfiles || []) {
+            if (adminProfile.id && adminProfile.status !== 'rejected') {
+                recipientIds.add(adminProfile.id as string)
+            }
+        }
+        recipientIds.delete(user.id)
+
+        if (recipientIds.size > 0) {
+            const senderName =
+                commenterProfile?.full_name ||
+                [commenterProfile?.first_name, commenterProfile?.last_name].filter(Boolean).join(' ').trim() ||
+                commenterProfile?.username ||
+                (user.user_metadata?.full_name as string | undefined) ||
+                'Someone'
+
+            await notifyUsersForFeedbackComment({
+                recipientUserIds: Array.from(recipientIds),
+                feedbackId,
+                feedbackTitle: (feedback?.title as string) || 'Feedback',
+                senderName,
+                commentPreview: trimmed,
+            })
+        }
+    } catch (notifyErr) {
+        console.error('[createComment] Feedback notification error:', notifyErr)
     }
 
     revalidatePath(`/feedback/${feedbackId}`)
