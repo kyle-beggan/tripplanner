@@ -1226,6 +1226,127 @@ export async function removeActivityPhoto(
     return { success: true }
 }
 
+export async function addTripPhotos(
+    tripId: string,
+    photoUrls: string[]
+): Promise<{ success: boolean; message?: string }> {
+    if (!photoUrls || photoUrls.length === 0) return { success: true }
+
+    const { supabase, user, profile, trip, isOwner, isAdmin, isGoing } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, name, start_date, end_date, locations',
+        includeProfile: true,
+        includeParticipant: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+    if (!isOwner && !isAdmin && !isGoing) {
+        return { success: false, message: 'You must RSVP "I\'m in" to upload photos to this trip.' }
+    }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    if (locations.length === 0) {
+        locations.push({
+            name: trip.name || 'Trip',
+            start_date: trip.start_date || null,
+            end_date: trip.end_date || null,
+            activities: [],
+            photos: [],
+        })
+    }
+
+    const uploaderName =
+        profile?.full_name ||
+        profile?.first_name ||
+        profile?.username ||
+        user.email?.split('@')[0] ||
+        'Traveler'
+
+    const existingPhotos = Array.isArray(locations[0].photos) ? [...locations[0].photos] : []
+    const nowIso = new Date().toISOString()
+
+    for (const url of photoUrls) {
+        if (!url) continue
+        existingPhotos.push({
+            url,
+            uploaded_by: user.id,
+            uploaded_by_name: uploaderName,
+            created_at: nowIso,
+        })
+    }
+
+    locations[0] = {
+        ...locations[0],
+        photos: existingPhotos,
+    }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true }
+}
+
+export async function removeTripPhoto(
+    tripId: string,
+    photoUrl: string
+): Promise<{ success: boolean; message?: string }> {
+    const { supabase, user, trip, isOwner, isAdmin } = await getTripActionContext(tripId, {
+        tripSelect: 'owner_id, locations',
+        includeProfile: true,
+    })
+
+    if (!user) return { success: false, message: 'Unauthorized' }
+    if (!trip) return { success: false, message: 'Trip not found' }
+
+    const locations = Array.isArray(trip.locations) ? [...trip.locations] : []
+    let removed = false
+
+    for (let i = 0; i < locations.length; i++) {
+        const legPhotos = locations[i]?.photos
+        if (!Array.isArray(legPhotos)) continue
+
+        const match = legPhotos.find((entry: any) =>
+            typeof entry === 'string' ? entry === photoUrl : entry?.url === photoUrl
+        )
+        if (!match) continue
+
+        const uploadedBy = typeof match === 'string' ? null : match.uploaded_by
+        if (!isOwner && !isAdmin && uploadedBy !== user.id) {
+            return { success: false, message: 'You can only remove photos you uploaded.' }
+        }
+
+        locations[i] = {
+            ...locations[i],
+            photos: legPhotos.filter((entry: any) =>
+                typeof entry === 'string' ? entry !== photoUrl : entry?.url !== photoUrl
+            ),
+        }
+        removed = true
+        break
+    }
+
+    if (!removed) {
+        return { success: false, message: 'Photo not found.' }
+    }
+
+    const writeClient = getAdminSupabase() || supabase
+    const { error } = await writeClient
+        .from('trips')
+        .update({ locations })
+        .eq('id', tripId)
+
+    if (error) return { success: false, message: error.message }
+
+    revalidatePath(`/trips/${tripId}`)
+    return { success: true }
+}
+
 export async function addActivityComment(
     tripId: string,
     legIndex: number,

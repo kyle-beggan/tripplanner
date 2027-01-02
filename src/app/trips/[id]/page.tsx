@@ -37,6 +37,13 @@ interface DailySchedule {
     activities: ScheduledActivity[]
 }
 
+interface TripPhotoEntry {
+    url: string
+    uploaded_by?: string
+    uploaded_by_name?: string
+    created_at?: string
+}
+
 interface TripLeg {
     name: string
     start_date: string | null
@@ -44,6 +51,7 @@ interface TripLeg {
     activities: string[]
     schedule?: DailySchedule[]
     lodging?: Lodging[]
+    photos?: Array<string | TripPhotoEntry>
 }
 
 interface Lodging {
@@ -247,13 +255,27 @@ export default async function TripDetailsPage({ params }: PageProps) {
     let myActivityCost = 0
     let totalActivities = 0
     let joinedActivities = 0
-    const allPhotos: { url: string; activityName: string }[] = []
+    const allPhotos: { url: string; activityName: string; isTripPhoto?: boolean; uploadedBy?: string | null }[] = []
     let currentActivity: (ScheduledActivity & { legIndex?: number; dayDate?: string }) | null = null
     let nextActivity: (ScheduledActivity & { legIndex?: number; dayDate?: string }) | null = null
     let foundLiveDay = false
 
     for (let legIdx = 0; legIdx < legs.length; legIdx++) {
         const leg = legs[legIdx]
+        if (Array.isArray(leg.photos)) {
+            for (const entry of leg.photos) {
+                if (typeof entry === 'string' && entry) {
+                    allPhotos.push({ url: entry, activityName: 'Trip Photos', isTripPhoto: true })
+                } else if (entry && typeof entry === 'object' && entry.url) {
+                    allPhotos.push({
+                        url: entry.url,
+                        activityName: 'Trip Photos',
+                        isTripPhoto: true,
+                        uploadedBy: entry.uploaded_by || null,
+                    })
+                }
+            }
+        }
         const legLodging = leg.lodging || []
         const nights = leg.start_date && leg.end_date
             ? differenceInDays(new Date(leg.end_date), new Date(leg.start_date))
@@ -610,7 +632,13 @@ export default async function TripDetailsPage({ params }: PageProps) {
                     badge={allPhotos.length}
                     icon={<ImageIcon className="w-5 h-5 text-indigo-500" />}
                 >
-                    <TripPhotosSection photos={allPhotos} />
+                    <TripPhotosSection
+                        photos={allPhotos}
+                        tripId={trip.id}
+                        canUpload={Boolean(user && (isUserGoing || isEditable))}
+                        currentUserId={user?.id}
+                        isAdminOrOwner={isEditable}
+                    />
                 </CollapsibleSection>
 
                 {/* Who's Coming Section */}
